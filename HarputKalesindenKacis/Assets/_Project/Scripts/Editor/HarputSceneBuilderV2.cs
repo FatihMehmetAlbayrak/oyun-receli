@@ -1,13 +1,138 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace HarputEscape.EditorTools
 {
     public static class HarputSceneBuilderV2
     {
         private static Shader _lit;
+        private static Shader _unlit;
+        private static readonly Dictionary<string, Mesh> MeshCache = new Dictionary<string, Mesh>();
+
+        [MenuItem("Harput/Rebuild All Scenes V2")]
+        public static void RebuildFromMenu()
+        {
+            BuildAll();
+            Debug.Log("[HarputSceneBuilderV2] All scenes, meshes, shaders, and materials rebuilt!");
+        }
+
+        private static void EnsureFolder(string parent, string folder)
+        {
+            string full = $"{parent}/{folder}";
+            if (!AssetDatabase.IsValidFolder(full))
+                AssetDatabase.CreateFolder(parent, folder);
+        }
+
+        private static void EnsureAlwaysIncludedShaders()
+        {
+            EnsureFolder("Assets/_Project", "Resources");
+            EnsureFolder("Assets/_Project/Resources", "Materials");
+
+            var unlitMatPath = "Assets/_Project/Resources/Materials/UnlitBase.mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(unlitMatPath) == null && _unlit != null)
+            {
+                var m = new Material(_unlit);
+                m.SetColor("_BaseColor", Color.white);
+                AssetDatabase.CreateAsset(m, unlitMatPath);
+            }
+
+            var gs = GraphicsSettings.GetGraphicsSettings();
+            if (gs != null)
+            {
+                var so = new SerializedObject(gs);
+                var prop = so.FindProperty("m_AlwaysIncludedShaders");
+                if (prop != null && prop.isArray)
+                {
+                    AddShaderIfMissing(prop, _unlit);
+                    AddShaderIfMissing(prop, _lit);
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(gs);
+                }
+            }
+        }
+
+        private static void AddShaderIfMissing(SerializedProperty prop, Shader shader)
+        {
+            if (shader == null) return;
+            for (int i = 0; i < prop.arraySize; i++)
+            {
+                if (prop.GetArrayElementAtIndex(i).objectReferenceValue == shader)
+                    return;
+            }
+            int idx = prop.arraySize;
+            prop.InsertArrayElementAtIndex(idx);
+            prop.GetArrayElementAtIndex(idx).objectReferenceValue = shader;
+        }
+
+        private static Mesh GetWorldScaledCubeMesh(Vector3 scale, float metersPerTile = 2.6f)
+        {
+            EnsureFolder("Assets/_Project", "Meshes");
+            string key = $"{scale.x:0.#}_{scale.y:0.#}_{scale.z:0.#}_{metersPerTile:0.#}".Replace('.', '_').Replace('-', 'n');
+            if (MeshCache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            string path = $"Assets/_Project/Meshes/TileBox_{key}.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null)
+            {
+                MeshCache[key] = existing;
+                return existing;
+            }
+
+            float sx = Mathf.Max(0.1f, Mathf.Abs(scale.x)) / metersPerTile;
+            float sy = Mathf.Max(0.1f, Mathf.Abs(scale.y)) / metersPerTile;
+            float sz = Mathf.Max(0.1f, Mathf.Abs(scale.z)) / metersPerTile;
+
+            var mesh = new Mesh { name = $"TileBox_{key}" };
+            Vector3[] v =
+            {
+                // Front (+Z)
+                new Vector3(-0.5f,-0.5f, 0.5f), new Vector3( 0.5f,-0.5f, 0.5f), new Vector3( 0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f),
+                // Back (-Z)
+                new Vector3( 0.5f,-0.5f,-0.5f), new Vector3(-0.5f,-0.5f,-0.5f), new Vector3(-0.5f, 0.5f,-0.5f), new Vector3( 0.5f, 0.5f,-0.5f),
+                // Left (-X)
+                new Vector3(-0.5f,-0.5f,-0.5f), new Vector3(-0.5f,-0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f,-0.5f),
+                // Right (+X)
+                new Vector3( 0.5f,-0.5f, 0.5f), new Vector3( 0.5f,-0.5f,-0.5f), new Vector3( 0.5f, 0.5f,-0.5f), new Vector3( 0.5f, 0.5f, 0.5f),
+                // Top (+Y)
+                new Vector3(-0.5f, 0.5f, 0.5f), new Vector3( 0.5f, 0.5f, 0.5f), new Vector3( 0.5f, 0.5f,-0.5f), new Vector3(-0.5f, 0.5f,-0.5f),
+                // Bottom (-Y)
+                new Vector3(-0.5f,-0.5f,-0.5f), new Vector3( 0.5f,-0.5f,-0.5f), new Vector3( 0.5f,-0.5f, 0.5f), new Vector3(-0.5f,-0.5f, 0.5f),
+            };
+            Vector2[] uv =
+            {
+                new Vector2(0,0), new Vector2(sx,0), new Vector2(sx,sy), new Vector2(0,sy),
+                new Vector2(0,0), new Vector2(sx,0), new Vector2(sx,sy), new Vector2(0,sy),
+                new Vector2(0,0), new Vector2(sz,0), new Vector2(sz,sy), new Vector2(0,sy),
+                new Vector2(0,0), new Vector2(sz,0), new Vector2(sz,sy), new Vector2(0,sy),
+                new Vector2(0,0), new Vector2(sx,0), new Vector2(sx,sz), new Vector2(0,sz),
+                new Vector2(0,0), new Vector2(sx,0), new Vector2(sx,sz), new Vector2(0,sz),
+            };
+            int[] tris =
+            {
+                0,1,2, 0,2,3,
+                4,5,6, 4,6,7,
+                8,9,10, 8,10,11,
+                12,13,14, 12,14,15,
+                16,17,18, 16,18,19,
+                20,21,22, 20,22,23
+            };
+
+            mesh.vertices = v;
+            mesh.uv = uv;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+
+            AssetDatabase.CreateAsset(mesh, path);
+            MeshCache[key] = mesh;
+            return mesh;
+        }
 
         private static Material Mat(string name, Color color, Color? emission = null, float smoothness = 0.25f, float metallic = 0f)
         {
@@ -29,7 +154,7 @@ namespace HarputEscape.EditorTools
             return m;
         }
 
-        private static GameObject Box(string name, Vector3 pos, Vector3 scale, Material mat, Transform parent = null, Vector3 euler = default)
+        private static GameObject Box(string name, Vector3 pos, Vector3 scale, Material mat, Transform parent = null, Vector3 euler = default, float tileMeters = 2.6f)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -37,8 +162,45 @@ namespace HarputEscape.EditorTools
             go.transform.position = pos;
             go.transform.rotation = Quaternion.Euler(euler);
             go.transform.localScale = scale;
+            if (tileMeters > 0f && (scale.x > 1.3f || scale.y > 1.3f || scale.z > 1.3f))
+                go.GetComponent<MeshFilter>().sharedMesh = GetWorldScaledCubeMesh(scale, tileMeters);
             go.GetComponent<Renderer>().sharedMaterial = mat;
             return go;
+        }
+
+        private static GameObject StoneWall(string name, Vector3 pos, Vector3 scale, Material wallMat, Material trimMat, Transform parent, bool addPilasters = true)
+        {
+            var wall = Box(name, pos, scale, wallMat, parent);
+            float bottomY = pos.y - scale.y * 0.5f;
+            float topY = pos.y + scale.y * 0.5f;
+
+            // Stone base plinth (kaide) & top coping (silme)
+            var plinth = Box($"{name}_Plinth", new Vector3(pos.x, bottomY + 0.22f, pos.z),
+                new Vector3(scale.x + 0.26f, 0.44f, scale.z + 0.26f), trimMat, parent);
+            Object.DestroyImmediate(plinth.GetComponent<Collider>());
+
+            var coping = Box($"{name}_Coping", new Vector3(pos.x, topY - 0.12f, pos.z),
+                new Vector3(scale.x + 0.22f, 0.26f, scale.z + 0.22f), trimMat, parent);
+            Object.DestroyImmediate(coping.GetComponent<Collider>());
+
+            if (addPilasters)
+            {
+                bool alongX = scale.x >= scale.z;
+                float len = alongX ? scale.x : scale.z;
+                int count = Mathf.FloorToInt(len / 7.0f);
+                for (int i = 1; i <= count; i++)
+                {
+                    float u = -0.5f + (float)i / (count + 1);
+                    Vector3 pPos = pos + (alongX ? new Vector3(u * scale.x, 0f, 0f) : new Vector3(0f, 0f, u * scale.z));
+                    Vector3 pScale = alongX
+                        ? new Vector3(0.75f, scale.y + 0.10f, scale.z + 0.34f)
+                        : new Vector3(scale.x + 0.34f, scale.y + 0.10f, 0.75f);
+                    var pil = Box($"{name}_Pilaster_{i}", pPos, pScale, trimMat, parent);
+                    Object.DestroyImmediate(pil.GetComponent<Collider>());
+                }
+            }
+
+            return wall;
         }
 
         private static GameObject Cyl(string name, Vector3 pos, Vector3 scale, Material mat, Transform parent = null, Vector3 euler = default, bool noCollider = false)
@@ -74,7 +236,6 @@ namespace HarputEscape.EditorTools
             Object.DestroyImmediate(flame.GetComponent<Collider>());
             flame.GetComponent<Renderer>().sharedMaterial = flameMat;
 
-            // Lightweight fire ember particle
             var fxGo = new GameObject("FireFX");
             fxGo.transform.SetParent(root.transform, false);
             fxGo.transform.localPosition = new Vector3(0f, 0.48f, 0f);
@@ -106,11 +267,11 @@ namespace HarputEscape.EditorTools
                 var pl = root.AddComponent<Light>();
                 pl.type = LightType.Point;
                 pl.color = new Color(1f, 0.68f, 0.28f);
-                pl.intensity = 5.2f;
-                pl.range = 8.2f;
+                pl.intensity = 6.2f;
+                pl.range = 9.5f;
                 pl.shadows = LightShadows.None;
                 fl.targetLight = pl;
-                fl.baseIntensity = 5.2f;
+                fl.baseIntensity = 6.2f;
             }
         }
 
@@ -174,10 +335,9 @@ namespace HarputEscape.EditorTools
                 var hs = root.AddComponent<HideSpot>();
                 hs.label = label;
                 hs.interactRadius = 2.25f;
-                // Subtle glowing ring hint on floor
                 var hint = Cyl("HideRing", pos + new Vector3(0f, 0.05f, 0f), new Vector3(2.2f, 0.02f, 2.2f),
-                    Mat("HideRingMat", new Color(0.25f, 0.65f, 0.45f), new Color(0.06f, 0.24f, 0.16f)), root.transform, default, true);
-                hint.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    Mat("HideRingMat", new Color(0.25f, 0.65f, 0.45f), new Color(0.08f, 0.30f, 0.20f)), root.transform, default, true);
+                hint.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
         }
 
@@ -202,18 +362,16 @@ namespace HarputEscape.EditorTools
             clothPivot.gameObject.AddComponent<FlagWave>();
         }
 
-        private static GameObject MakeEgriMinare(Vector3 pos, float scale, Transform parent)
+        private static GameObject MakeEgriMinare(Vector3 pos, float scale, Transform parent, bool onlyInTodayEra = false)
         {
             var root = new GameObject("EgriMinare_Landmark");
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
-            var brick = Mat("EgriMinareBrick", new Color(0.64f, 0.31f, 0.20f));
-            var limestone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
+            var brick = Mat("EgriMinareBrick", new Color(0.68f, 0.35f, 0.23f));
+            var limestone = Mat("SutKalesiLimestone", new Color(0.84f, 0.80f, 0.70f));
             var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
 
-            // Base (kaide)
             Box("Base", pos + Vector3.up * (1.8f * scale), new Vector3(2.8f * scale, 3.6f * scale, 2.8f * scale), limestone, root.transform);
-            // Tilted shaft (~6.5 deg lean - iconic Eğri Minare!)
             var shaftPivot = new GameObject("TiltedShaft").transform;
             shaftPivot.SetParent(root.transform, false);
             shaftPivot.localPosition = new Vector3(0f, 3.4f * scale, 0f);
@@ -227,12 +385,18 @@ namespace HarputEscape.EditorTools
             upper.transform.localPosition = new Vector3(0f, 13.0f * scale, 0f);
             var cone = Cyl("Kulah", Vector3.zero, new Vector3(0.9f * scale, 1.3f * scale, 0.9f * scale), iron, shaftPivot, default, true);
             cone.transform.localPosition = new Vector3(0f, 15.2f * scale, 0f);
+
+            if (onlyInTodayEra)
+            {
+                var era = root.AddComponent<EraObject>();
+                era.mode = EraMode.OnlyToday;
+            }
             return root;
         }
 
         private static GameObject MakePlayer(Vector3 pos, bool sunlightMechanic)
         {
-            var root = new GameObject("Player_UrfaKontu");
+            var root = new GameObject("Player_CiraciGakko");
             root.transform.position = pos;
 
             var cc = root.AddComponent<CharacterController>();
@@ -300,7 +464,7 @@ namespace HarputEscape.EditorTools
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
             var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
-            var stone = Mat("SutKalesiLimestone", new Color(0.76f, 0.72f, 0.64f));
+            var stone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
             var indMat = new Material(_lit);
             indMat.SetColor("_BaseColor", new Color(0.95f, 0.30f, 0.22f));
             indMat.EnableKeyword("_EMISSION");
@@ -324,6 +488,52 @@ namespace HarputEscape.EditorTools
             ip.leverPivot = pivot;
             ip.statusRenderer = ind.GetComponent<Renderer>();
             ip.oneShot = true;
+        }
+
+        private static void MakeMilkPassage(string name, Vector3 pos, Vector3 exitA, Vector3 exitB, Transform parent)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+
+            var milkMat = Mat("MilkMortarCrack", new Color(0.92f, 0.95f, 1.0f), new Color(0.35f, 0.44f, 0.55f), 0.35f);
+            var seam1 = Box("MilkSeam_1", pos + new Vector3(-0.18f, 1.4f, 0f), new Vector3(0.16f, 2.4f, 1.06f), milkMat, root.transform, new Vector3(0f, 0f, 12f));
+            var seam2 = Box("MilkSeam_2", pos + new Vector3(0.20f, 1.2f, 0f), new Vector3(0.14f, 2.0f, 1.06f), milkMat, root.transform, new Vector3(0f, 0f, -15f));
+            Object.DestroyImmediate(seam1.GetComponent<Collider>());
+            Object.DestroyImmediate(seam2.GetComponent<Collider>());
+
+            var ptA = new GameObject("ExitA").transform;
+            ptA.SetParent(root.transform, false);
+            ptA.position = exitA;
+            var ptB = new GameObject("ExitB").transform;
+            ptB.SetParent(root.transform, false);
+            ptB.position = exitB;
+
+            var ip = root.AddComponent<InteractableProp>();
+            ip.type = InteractType.MilkPassage;
+            ip.interactRadius = 2.5f;
+            ip.promptText = "[E] Süt Harcı Çatlağından Sız";
+            ip.messageText = "Süt harçlı gevşek taşların arasından sessizce geçtin!";
+            ip.passagePointA = ptA;
+            ip.passagePointB = ptB;
+        }
+
+        private static void MakeEraSwitchWall(string name, Vector3 pos, Vector3 scale, Material stone1122, Material rubbleToday, Transform parent)
+        {
+            var container1122 = new GameObject($"{name}_Donem_1122");
+            container1122.transform.SetParent(parent, false);
+            container1122.AddComponent<EraObject>().mode = EraMode.Only1122;
+
+            Box("WallBody", pos, scale, stone1122, container1122.transform);
+
+            // Visual crack indicator on the 1122 wall so players know [F] works here
+            var crackMat = Mat("EraCrackGlow", new Color(0.42f, 0.80f, 1f), new Color(0.30f, 0.65f, 1.05f), 0.3f);
+            var mark = Box("TimeCrackStripe", pos, new Vector3(0.24f, scale.y * 0.72f, scale.z + 0.08f), crackMat, container1122.transform, default, 0f);
+            Object.DestroyImmediate(mark.GetComponent<Collider>());
+
+            var rubble = Box($"{name}_Donem_Bugun", new Vector3(pos.x, 0.22f, pos.z), new Vector3(scale.x, 0.44f, scale.z), rubbleToday, parent);
+            Object.DestroyImmediate(rubble.GetComponent<Collider>());
+            rubble.AddComponent<EraObject>().mode = EraMode.OnlyToday;
         }
 
         private static void MakeLoreTablet(string name, Vector3 pos, string prompt, string message, Transform parent)
@@ -364,8 +574,8 @@ namespace HarputEscape.EditorTools
             var glow = root.AddComponent<Light>();
             glow.type = LightType.Point;
             glow.color = new Color(1f, 0.85f, 0.3f);
-            glow.intensity = 4.2f;
-            glow.range = 6.0f;
+            glow.intensity = 4.6f;
+            glow.range = 6.5f;
             glow.shadows = LightShadows.None;
         }
 
@@ -375,7 +585,7 @@ namespace HarputEscape.EditorTools
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
             var wood = Mat("DoorWood", new Color(0.34f, 0.20f, 0.11f));
-            var stone = Mat("SutKalesiLimestone", new Color(0.76f, 0.72f, 0.64f));
+            var stone = Mat("SutKalesiLimestone", new Color(0.78f, 0.74f, 0.66f));
             var indMat = Mat($"DoorInd_{requiredKeys}", new Color(0.88f, 0.22f, 0.22f), new Color(1.2f, 0.2f, 0.2f));
 
             MakeArch(pos + Vector3.up * 1.9f, 3.6f, 3.8f, stone, root.transform);
@@ -395,10 +605,17 @@ namespace HarputEscape.EditorTools
             var cam = camGo.AddComponent<Camera>();
             camGo.AddComponent<AudioListener>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = dramaticRampart ? new Color(0.11f, 0.12f, 0.24f) : new Color(0.05f, 0.07f, 0.13f);
+            cam.backgroundColor = dramaticRampart ? new Color(0.12f, 0.15f, 0.28f) : new Color(0.08f, 0.11f, 0.20f);
             cam.farClipPlane = 160f;
             if (mainMenu)
-                camGo.AddComponent<MenuCameraDrift>();
+            {
+                cam.transform.position = new Vector3(-5.8f, 4.3f, -8.8f);
+                cam.transform.rotation = Quaternion.Euler(8f, 24f, 0f);
+                var drift = camGo.AddComponent<MenuCameraDrift>();
+                drift.lookTarget = new Vector3(-2.8f, 3.4f, 10.0f);
+                drift.orbitRadius = 16.5f;
+                drift.height = 6.0f;
+            }
             else
             {
                 cam.transform.position = new Vector3(0.52f, 2.9f, -10.4f);
@@ -408,9 +625,9 @@ namespace HarputEscape.EditorTools
             var dirGo = new GameObject("Directional Light");
             var dir = dirGo.AddComponent<Light>();
             dir.type = LightType.Directional;
-            dir.intensity = dramaticRampart ? 1.0f : 0.68f;
-            dir.color = dramaticRampart ? new Color(0.88f, 0.60f, 0.42f) : new Color(0.46f, 0.56f, 0.78f);
-            dir.transform.rotation = Quaternion.Euler(32f, -34f, 0f);
+            dir.intensity = dramaticRampart ? 1.45f : 1.25f;
+            dir.color = dramaticRampart ? new Color(0.95f, 0.68f, 0.45f) : new Color(0.56f, 0.66f, 0.88f);
+            dir.transform.rotation = Quaternion.Euler(34f, -34f, 0f);
             dir.shadows = LightShadows.Soft;
 
             var dawn = dirGo.AddComponent<DawnLighting>();
@@ -420,93 +637,101 @@ namespace HarputEscape.EditorTools
 
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = dramaticRampart ? 32f : 20f;
-            RenderSettings.fogEndDistance = dramaticRampart ? 95f : 56f;
-            RenderSettings.fogColor = dramaticRampart ? new Color(0.28f, 0.20f, 0.22f) : new Color(0.08f, 0.10f, 0.16f);
+            RenderSettings.fogStartDistance = dramaticRampart ? 36f : 24f;
+            RenderSettings.fogEndDistance = dramaticRampart ? 110f : 68f;
+            RenderSettings.fogColor = dramaticRampart ? new Color(0.28f, 0.22f, 0.26f) : new Color(0.10f, 0.13f, 0.22f);
         }
 
         public static void BuildAll()
         {
             _lit = Shader.Find("Universal Render Pipeline/Lit");
+            _unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            MeshCache.Clear();
+
+            EnsureAlwaysIncludedShaders();
             TextureGenerator.GenerateAllProjectMaterials();
 
-            var dungeonFloor = Mat("DungeonFloor", new Color(0.22f, 0.24f, 0.29f));
-            var dungeonWall = Mat("DungeonWall", new Color(0.30f, 0.32f, 0.38f));
-            var sutStone = Mat("SutKalesiLimestone", new Color(0.78f, 0.74f, 0.66f));
-            var courtFloor = Mat("CourtyardFloor", new Color(0.48f, 0.43f, 0.37f));
-            var crateWood = Mat("CrateWood", new Color(0.50f, 0.34f, 0.18f));
-            var hay = Mat("HayCloth", new Color(0.66f, 0.55f, 0.32f));
+            var dungeonFloor = Mat("DungeonFloor", new Color(0.42f, 0.44f, 0.50f));
+            var dungeonWall = Mat("DungeonWall", new Color(0.52f, 0.54f, 0.60f));
+            var sutStone = Mat("SutKalesiLimestone", new Color(0.88f, 0.84f, 0.74f));
+            var courtFloor = Mat("CourtyardFloor", new Color(0.56f, 0.51f, 0.44f));
+            var crateWood = Mat("CrateWood", new Color(0.52f, 0.35f, 0.19f));
+            var hay = Mat("HayCloth", new Color(0.68f, 0.56f, 0.32f));
             var water = Mat("CisternWater", new Color(0.10f, 0.28f, 0.38f));
             var skin = Mat("SkinTone", new Color(0.82f, 0.65f, 0.52f));
             var woodDark = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
-            var tunicNpc = Mat("NpcTunic", new Color(0.42f, 0.38f, 0.32f));
 
-            // ==================== SCENE 00: Main Menu ====================
+            // ==================== SCENE 00: Main Menu (01_giris_ekrani_konsept vista) ====================
             var s0 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupLighting(true, true);
             var w0 = new GameObject("HarputVista").transform;
-            Box("RockPlateau", new Vector3(0f, -1.6f, 10f), new Vector3(38f, 3.2f, 30f), dungeonWall, w0);
-            Box("CastleWallFront", new Vector3(0f, 1.8f, 4f), new Vector3(20f, 3.6f, 1.8f), sutStone, w0);
-            MakeCrenellations(new Vector3(-9f, 4.0f, 4f), new Vector3(9f, 4.0f, 4f), 4.0f, 7, sutStone, w0);
-            Box("KeepTower_L", new Vector3(-8f, 4.0f, 8f), new Vector3(5.2f, 8.0f, 5.2f), sutStone, w0);
-            MakeCrenellations(new Vector3(-10f, 8.4f, 6f), new Vector3(-6f, 8.4f, 6f), 8.4f, 2, sutStone, w0);
-            Box("KeepTower_R", new Vector3(4f, 3.4f, 11f), new Vector3(4.5f, 6.8f, 4.5f), sutStone, w0);
-            MakeBanner(new Vector3(-8f, 8.0f, 6.2f), w0, 0f);
-            MakeBanner(new Vector3(4f, 6.8f, 9.2f), w0, 12f);
-            MakeTorch(new Vector3(-2.6f, 2.5f, 2.8f), w0, true);
-            MakeTorch(new Vector3(2.6f, 2.5f, 2.8f), w0, true);
-            MakeBelekGaziSilhouette(new Vector3(4f, 6.8f, 9.8f), 180f, w0);
-            MakeEgriMinare(new Vector3(13f, 0f, 15f), 0.72f, w0);
+            Box("RockPlateau", new Vector3(4f, -1.6f, 14f), new Vector3(48f, 3.2f, 40f), dungeonWall, w0);
+            StoneWall("CastleWallFront_L", new Vector3(-4.2f, 1.8f, 4.5f), new Vector3(8.0f, 3.6f, 1.6f), sutStone, dungeonWall, w0);
+            StoneWall("CastleWallFront_R", new Vector3(8.4f, 1.8f, 4.5f), new Vector3(9.6f, 3.6f, 1.6f), sutStone, dungeonWall, w0);
+            MakeArch(new Vector3(1.8f, 1.9f, 4.5f), 3.6f, 3.8f, sutStone, w0);
+            MakeIronBars(new Vector3(1.8f, 0f, 4.5f), 3.2f, 3.5f, w0, "MenuGateBars");
+            MakeCrenellations(new Vector3(-7.8f, 4.0f, 4.5f), new Vector3(12.6f, 4.0f, 4.5f), 4.0f, 9, sutStone, w0);
+            Box("KeepTower_Center", new Vector3(4.0f, 4.2f, 12.5f), new Vector3(5.8f, 8.4f, 5.8f), sutStone, w0);
+            MakeCrenellations(new Vector3(1.5f, 8.8f, 9.9f), new Vector3(6.5f, 8.8f, 9.9f), 8.8f, 3, sutStone, w0);
+            Box("KeepTower_Right", new Vector3(11.2f, 3.4f, 11.0f), new Vector3(4.6f, 6.8f, 4.6f), sutStone, w0);
+            MakeBanner(new Vector3(2.0f, 6.6f, 9.7f), w0, 0f);
+            MakeBanner(new Vector3(11.2f, 6.8f, 8.9f), w0, 12f);
+            MakeTorch(new Vector3(-0.3f, 2.5f, 3.4f), w0, true);
+            MakeTorch(new Vector3(3.9f, 2.5f, 3.4f), w0, true);
+            MakeBelekGaziSilhouette(new Vector3(4.0f, 8.4f, 10.6f), 195f, w0);
+            MakeEgriMinare(new Vector3(13.5f, 0f, 24f), 0.85f, w0, false);
             EditorSceneManager.SaveScene(s0, "Assets/_Project/Scenes/00_MainMenu.unity");
 
-            // ==================== SCENE 01: Zindan (~90s) ====================
+            // ==================== SCENE 01: Zindan ====================
             var s1 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupLighting(false);
             var w1 = new GameObject("World").transform;
             Box("Floor", new Vector3(0f, -0.5f, 10f), new Vector3(28f, 1f, 38f), dungeonFloor, w1);
-            Box("Wall_S", new Vector3(0f, 1.9f, -9f), new Vector3(28f, 3.8f, 1.2f), dungeonWall, w1);
-            Box("Wall_N", new Vector3(0f, 1.9f, 29f), new Vector3(28f, 3.8f, 1.2f), dungeonWall, w1);
-            Box("Wall_W", new Vector3(-14f, 1.9f, 10f), new Vector3(1.2f, 3.8f, 38f), dungeonWall, w1);
-            Box("Wall_E", new Vector3(14f, 1.9f, 10f), new Vector3(1.2f, 3.8f, 38f), dungeonWall, w1);
+            StoneWall("Wall_S", new Vector3(0f, 1.9f, -9f), new Vector3(28f, 3.8f, 1.2f), dungeonWall, sutStone, w1);
+            StoneWall("Wall_N", new Vector3(0f, 1.9f, 29f), new Vector3(28f, 3.8f, 1.2f), dungeonWall, sutStone, w1);
+            StoneWall("Wall_W", new Vector3(-14f, 1.9f, 10f), new Vector3(1.2f, 3.8f, 38f), dungeonWall, sutStone, w1);
+            StoneWall("Wall_E", new Vector3(14f, 1.9f, 10f), new Vector3(1.2f, 3.8f, 38f), dungeonWall, sutStone, w1);
 
-            // Player's cell + locked iron gate + II. Baudouin's visible cell (exact wall math: -14 to +14)
-            Box("CellWall_W", new Vector3(-8.0f, 1.8f, -1.6f), new Vector3(12.0f, 3.6f, 0.9f), dungeonWall, w1);
+            // Cell walls + Milk-mortar secret crack on west cell wall + Lockpick bars
+            StoneWall("CellWall_W", new Vector3(-8.0f, 1.8f, -1.6f), new Vector3(12.0f, 3.6f, 0.9f), dungeonWall, sutStone, w1);
+            MakeMilkPassage("MilkCrack_Cell", new Vector3(-9.5f, 0f, -1.6f), new Vector3(-9.5f, 0.1f, -3.3f), new Vector3(-9.5f, 0.1f, 0.3f), w1);
+
             var cellGate = new GameObject("CellGateBarrier");
             cellGate.transform.SetParent(w1, false);
             MakeIronBars(new Vector3(-0.6f, 0f, -1.6f), 2.8f, 3.3f, cellGate.transform, "CellBars");
-            Box("CellWall_Mid", new Vector3(2.0f, 1.8f, -1.6f), new Vector3(2.4f, 3.6f, 0.9f), dungeonWall, w1);
-            MakeIronBars(new Vector3(5.2f, 0f, -1.6f), 4.0f, 3.3f, w1, "BaudouinCellBars");
-            Box("CellWall_E", new Vector3(10.6f, 1.8f, -1.6f), new Vector3(6.8f, 3.6f, 0.9f), dungeonWall, w1);
+            StoneWall("CellWall_Mid", new Vector3(2.0f, 1.8f, -1.6f), new Vector3(2.4f, 3.6f, 0.9f), dungeonWall, sutStone, w1, false);
+            MakeIronBars(new Vector3(5.2f, 0f, -1.6f), 4.0f, 3.3f, w1, "PrisonerCellBars");
+            StoneWall("CellWall_E", new Vector3(10.6f, 1.8f, -1.6f), new Vector3(6.8f, 3.6f, 0.9f), dungeonWall, sutStone, w1, false);
             MakeLever("CellPicklock", new Vector3(-2.6f, 0f, -3.2f), cellGate, "[E] Gevşek Demirle Hücreyi Aç", "Hücre kapısı açıldı! Sessizce sarnıç koridoruna süzül.", w1);
 
-            // Side cell with King Baldwin II cameo (non-combat historical ally, clearly visible!)
-            var baudouin = new GameObject("NPC_II_Baudouin");
-            baudouin.transform.SetParent(w1, false);
-            baudouin.transform.position = new Vector3(5.2f, 0f, -4.4f);
-            HumanoidRigBuilder.BuildSittingPrisoner(baudouin.transform, hay, skin, woodDark, woodDark);
-            MakeLoreTablet("BaudouinHint", new Vector3(3.1f, 0f, -3.2f), "[E] II. Baudouin'i Dinle",
-                "Kudüs Kralı II. Baudouin: \"Joscelin! Süt Kalesi'nin beyaz sütunlarını izle, 1. anahtar kuzeybatıdaki sarnıç ardında.\"", w1);
+            // Fellow Harput prisoner (historically accurate 1122!)
+            var prisoner = new GameObject("NPC_YasliMahkum");
+            prisoner.transform.SetParent(w1, false);
+            prisoner.transform.position = new Vector3(5.2f, 0f, -4.4f);
+            HumanoidRigBuilder.BuildSittingPrisoner(prisoner.transform, hay, skin, woodDark, woodDark);
+            MakeLoreTablet("MahkumHint", new Vector3(3.1f, 0f, -3.2f), "[E] Yaşlı Mahkûmu Dinle",
+                "Yaşlı Mahkûm: \"Gakko! Süt Kalesi'nin beyaz sütunlarını izle, [F] ile zamanı yokla; 1. anahtar kuzeybatı sarnıcının ardında.\"", w1);
 
             // Limestone Süt Kalesi pillars & arches
-            Box("Pillar_Sut_1", new Vector3(-6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
-            Box("Pillar_Sut_2", new Vector3(6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
-            Box("Pillar_Sut_3", new Vector3(-6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
-            Box("Pillar_Sut_4", new Vector3(6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
+            StoneWall("Pillar_Sut_1", new Vector3(-6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, dungeonWall, w1, false);
+            StoneWall("Pillar_Sut_2", new Vector3(6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, dungeonWall, w1, false);
+            StoneWall("Pillar_Sut_3", new Vector3(-6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, dungeonWall, w1, false);
+            StoneWall("Pillar_Sut_4", new Vector3(6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, dungeonWall, w1, false);
             MakeArch(new Vector3(0f, 1.8f, 12.2f), 5.8f, 3.6f, sutStone, w1);
             MakeLoreTablet("SutKalesiTablet", new Vector3(-6.2f, 0f, 4.9f), "[E] Süt Kalesi Yazıtını Oku",
-                "\"Kıtlıkta harcı sütle karılan bu beyaz taşlar yüzyıllara direnir.\" — Harput Efsanesi", w1);
+                "\"Kıtlıkta harcı sütle karılan bu beyaz taşlar yüzyıllara direnir; zayıf çatlaklarından sızabilirsin.\" — Harput Efsanesi", w1);
 
-            // Cistern water pool (animated UV)
+            // Era-shift flank wall (1122 solid -> Bugün collapsed!)
+            MakeEraSwitchWall("ZindanEraShortcut", new Vector3(10.1f, 1.8f, 16.5f), new Vector3(6.6f, 3.6f, 1.0f), sutStone, dungeonFloor, w1);
+
             var pool = Box("CisternPool", new Vector3(0f, 0.04f, 13.5f), new Vector3(6.5f, 0.08f, 5.2f), water, w1);
             pool.AddComponent<WaterScroller>();
             Object.DestroyImmediate(pool.GetComponent<Collider>());
 
-            // Cover & hide spots
             MakeBarrelCluster(new Vector3(-10.2f, 0f, 9.5f), w1, true, "Fıçılara Saklan");
-            MakeBarrelCluster(new Vector3(10.0f, 0f, 13.0f), w1, true, "Çuvallara Saklan");
+            MakeBarrelCluster(new Vector3(10.0f, 0f, 12.0f), w1, true, "Çuvallara Saklan");
             Box("Crate_1", new Vector3(-1.8f, 0.85f, 21.0f), new Vector3(2.0f, 1.7f, 1.8f), crateWood, w1);
 
-            // Torches (capped at 5 point lights for WebGL!)
             MakeTorch(new Vector3(-2.6f, 2.4f, -2.2f), w1, true);
             MakeTorch(new Vector3(7.6f, 2.4f, -2.2f), w1, false);
             MakeTorch(new Vector3(-12.8f, 2.5f, 13.0f), w1, true);
@@ -525,32 +750,43 @@ namespace HarputEscape.EditorTools
             MakeDoor("Door_To_KaleIci", new Vector3(0f, 0f, 28.2f), 1, "1. Anahtar'ı bulmadan İç Kale kapısı açılmaz!", w1);
             EditorSceneManager.SaveScene(s1, "Assets/_Project/Scenes/01_Zindan.unity");
 
-            // ==================== SCENE 02: Kale İçi (~110s) ====================
+            // ==================== SCENE 02: Kale İçi ====================
             var s2 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupLighting(false);
             var w2 = new GameObject("World").transform;
             Box("Floor", new Vector3(0f, -0.5f, 12f), new Vector3(32f, 1f, 40f), courtFloor, w2);
-            Box("Wall_S", new Vector3(0f, 2.2f, -8f), new Vector3(32f, 4.4f, 1.4f), sutStone, w2);
-            Box("Wall_N", new Vector3(0f, 2.2f, 32f), new Vector3(32f, 4.4f, 1.4f), sutStone, w2);
-            Box("Wall_W", new Vector3(-16f, 2.2f, 12f), new Vector3(1.4f, 4.4f, 40f), sutStone, w2);
-            Box("Wall_E", new Vector3(16f, 2.2f, 12f), new Vector3(1.4f, 4.4f, 40f), sutStone, w2);
+            StoneWall("Wall_S", new Vector3(0f, 2.2f, -8f), new Vector3(32f, 4.4f, 1.4f), sutStone, dungeonWall, w2);
+            StoneWall("Wall_N", new Vector3(0f, 2.2f, 32f), new Vector3(32f, 4.4f, 1.4f), sutStone, dungeonWall, w2);
+            StoneWall("Wall_W", new Vector3(-16f, 2.2f, 12f), new Vector3(1.4f, 4.4f, 40f), sutStone, dungeonWall, w2);
+            StoneWall("Wall_E", new Vector3(16f, 2.2f, 12f), new Vector3(1.4f, 4.4f, 40f), sutStone, dungeonWall, w2);
             MakeCrenellations(new Vector3(-14f, 4.8f, 32f), new Vector3(14f, 4.8f, 32f), 4.8f, 9, sutStone, w2);
 
-            // West grain warehouse (Ambar) + East cistern courtyard
             Box("Ambar_1", new Vector3(-7.8f, 1.3f, 2.5f), new Vector3(5.2f, 2.6f, 2.8f), crateWood, w2);
             Box("Ambar_Roof", new Vector3(-7.8f, 3.0f, 2.5f), new Vector3(6.2f, 0.25f, 3.8f), hay, w2);
             Box("Ambar_2", new Vector3(7.5f, 1.3f, 4.0f), new Vector3(4.8f, 2.6f, 2.6f), crateWood, w2);
-            Box("InnerWall_Mid", new Vector3(0f, 1.8f, 12.0f), new Vector3(9.5f, 3.6f, 1.6f), sutStone, w2);
+
+            // Middle courtyard wall with Era-shift center shortcut!
+            StoneWall("InnerWall_L", new Vector3(-3.8f, 1.8f, 12.0f), new Vector3(3.4f, 3.6f, 1.6f), sutStone, dungeonWall, w2, false);
+            MakeEraSwitchWall("AvluEraArch", new Vector3(0f, 1.8f, 12.0f), new Vector3(4.2f, 3.6f, 1.5f), sutStone, courtFloor, w2);
+            StoneWall("InnerWall_R", new Vector3(3.8f, 1.8f, 12.0f), new Vector3(3.4f, 3.6f, 1.6f), sutStone, dungeonWall, w2, false);
+
             var well = Box("CourtyardCistern", new Vector3(9.0f, 0.05f, 13.5f), new Vector3(4.5f, 0.10f, 4.5f), water, w2);
             well.AddComponent<WaterScroller>();
             Object.DestroyImmediate(well.GetComponent<Collider>());
 
-            // Gate barrier controlled by courtyard lever!
+            // Gate wall + lever puzzle (Issue #5 fixed: walls seal both sides from x=-15.4 to x=+15.4!)
+            StoneWall("GateWall_W", new Vector3(-8.9f, 2.0f, 26.8f), new Vector3(13.0f, 4.0f, 1.2f), sutStone, dungeonWall, w2);
+            StoneWall("GateWall_E", new Vector3(8.9f, 2.0f, 26.8f), new Vector3(13.0f, 4.0f, 1.2f), sutStone, dungeonWall, w2);
+            MakeArch(new Vector3(0f, 1.9f, 26.8f), 4.8f, 3.8f, sutStone, w2);
+
             var innerGate = new GameObject("MeterisInnerBarrier");
             innerGate.transform.SetParent(w2, false);
             MakeIronBars(new Vector3(0f, 0f, 26.8f), 4.8f, 3.4f, innerGate.transform, "InnerBars");
             MakeLever("CourtyardLever", new Vector3(-12.2f, 0f, 16.5f), innerGate, "[E] Kapı Şalterini İndir",
                 "Meteris ön parmaklığı açıldı! Şimdi 2. anahtarı alıp kapıya koş.", w2);
+
+            // Milk-mortar crack bypass on East GateWall as Harput alternative
+            MakeMilkPassage("MilkCrack_Avlu", new Vector3(8.5f, 0f, 26.8f), new Vector3(8.5f, 0.1f, 24.8f), new Vector3(8.5f, 0.1f, 28.6f), w2);
 
             MakeBarrelCluster(new Vector3(-12.5f, 0f, 6.5f), w2, true, "Ambar Fıçılarına Saklan");
             MakeBarrelCluster(new Vector3(12.2f, 0f, 9.0f), w2, true, "Ot Çuvallarına Saklan");
@@ -573,7 +809,7 @@ namespace HarputEscape.EditorTools
             MakeDoor("Door_Meteris", new Vector3(0f, 0f, 31.1f), 2, "Meteris Kapısı kilitli! 2. Anahtar'ı bul.", w2);
             EditorSceneManager.SaveScene(s2, "Assets/_Project/Scenes/02_KaleIci.unity");
 
-            // ==================== SCENE 03: Surlar (~110s) ====================
+            // ==================== SCENE 03: Surlar ====================
             var s3 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupLighting(true);
             var w3 = new GameObject("World").transform;
@@ -583,26 +819,29 @@ namespace HarputEscape.EditorTools
             Box("ValleyCliff_E", new Vector3(31f, -6.0f, 18f), new Vector3(28f, 10f, 64f), courtFloor, w3, new Vector3(0f, -6f, 0f));
             Box("FarRidge_N", new Vector3(4f, -7.5f, 56f), new Vector3(95f, 12f, 22f), dungeonWall, w3);
 
-            Box("Parapet_W", new Vector3(-9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, w3);
-            Box("Parapet_E", new Vector3(9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, w3);
-            Box("Parapet_S", new Vector3(0f, 1.1f, -8f), new Vector3(18f, 2.2f, 1.3f), sutStone, w3);
-            Box("Parapet_N", new Vector3(0f, 1.6f, 36f), new Vector3(18f, 3.2f, 1.3f), sutStone, w3);
+            StoneWall("Parapet_W", new Vector3(-9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, dungeonWall, w3);
+            StoneWall("Parapet_E", new Vector3(9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, dungeonWall, w3);
+            StoneWall("Parapet_S", new Vector3(0f, 1.1f, -8f), new Vector3(18f, 2.2f, 1.3f), sutStone, dungeonWall, w3, false);
+            StoneWall("Parapet_N", new Vector3(0f, 1.6f, 36f), new Vector3(18f, 3.2f, 1.3f), sutStone, dungeonWall, w3, false);
             MakeCrenellations(new Vector3(-9f, 2.65f, -6f), new Vector3(-9f, 2.65f, 34f), 2.65f, 12, sutStone, w3);
             MakeCrenellations(new Vector3(9f, 2.65f, -6f), new Vector3(9f, 2.65f, 34f), 2.65f, 12, sutStone, w3);
 
-            // Tall shadow-casting battlement covers (used by ShadowExposure mechanic!)
-            Box("Cover_Shade_1", new Vector3(-4.2f, 1.6f, 0.5f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
-            Box("Cover_Shade_2", new Vector3(4.2f, 1.6f, 9.0f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
-            Box("Cover_Shade_3", new Vector3(-4.0f, 1.6f, 17.5f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
-            Box("Cover_Shade_4", new Vector3(3.8f, 1.6f, 26.0f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
+            // Tall shadow-casting battlement covers
+            StoneWall("Cover_Shade_1", new Vector3(-4.2f, 1.6f, 0.5f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, sutStone, w3, false);
+            StoneWall("Cover_Shade_2", new Vector3(4.2f, 1.6f, 9.0f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, sutStone, w3, false);
+            MakeEraSwitchWall("SurEraCover", new Vector3(-4.0f, 1.6f, 17.5f), new Vector3(4.4f, 3.2f, 2.0f), dungeonWall, courtFloor, w3);
+            StoneWall("Cover_Shade_4", new Vector3(3.8f, 1.6f, 26.0f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, sutStone, w3, false);
 
-            // Belek Gazi watch tower (non-playable high vantage silhouette)
             Box("Tower_Belek", new Vector3(7.2f, 3.4f, 30f), new Vector3(4.2f, 6.8f, 4.2f), sutStone, w3);
             MakeBanner(new Vector3(7.2f, 6.8f, 28.4f), w3, 0f);
             MakeBelekGaziSilhouette(new Vector3(7.0f, 6.8f, 29.8f), 205f, w3);
 
-            // Iconic Eğri Minare on the horizon (STRICTLY non-enterable, ZERO combat!)
-            MakeEgriMinare(new Vector3(26f, -0.5f, 26f), 0.92f, w3);
+            // Iconic Eğri Minare (built 1156 -> appears in Bugün view & casts dawn guidance shadow toward Key 3!)
+            MakeEgriMinare(new Vector3(26f, -0.5f, 26f), 0.92f, w3, true);
+            var shadowGuideMat = Mat("MinaretShadowGuide", new Color(0.06f, 0.08f, 0.14f), new Color(0.35f, 0.28f, 0.10f), 0.1f);
+            var shadowStrip = Box("MinaretShadow_KeyGuide", new Vector3(1.5f, 0.03f, 25.0f), new Vector3(16.0f, 0.04f, 2.4f), shadowGuideMat, w3);
+            Object.DestroyImmediate(shadowStrip.GetComponent<Collider>());
+            shadowStrip.AddComponent<EraObject>().mode = EraMode.OnlyToday;
 
             MakeBarrelCluster(new Vector3(-6.4f, 0f, 11.5f), w3, true, "Burç Siperine Saklan");
             MakeBarrelCluster(new Vector3(6.4f, 0f, 19.5f), w3, true, "Fıçılara Saklan");
@@ -612,9 +851,8 @@ namespace HarputEscape.EditorTools
             MakeTorch(new Vector3(-5.0f, 2.5f, 34f), w3, true);
             MakeTorch(new Vector3(5.0f, 2.5f, 34f), w3, true);
 
-            // Escape skins/raft lore nod near final gate (1123 Euphrates escape legend)
-            MakeLoreTablet("FiratRaftHint", new Vector3(-6.2f, 0f, 33.2f), "[E] Deri Tulumu İncele",
-                "Kaçış Planı (1123): Büyük kapının ardındaki şişirilmiş deri tulumlarla Fırat'ı geçip kurtulacaksın!", w3);
+            MakeLoreTablet("SurEscapeHint", new Vector3(-6.2f, 0f, 33.2f), "[E] Sur Yazıtını İncele",
+                "Kaçış İpucu: [F] ile Bugün'e geç — Eğri Minare'nin gölgesi 3. anahtarı gösterir!", w3);
 
             MakePlayer(new Vector3(0f, 0.1f, -5.0f), true);
             MakeGuard("Guard_Sur_1", new Vector3(0f, 0f, 4.5f), new[] { new Vector3(-6.2f, 0f, 4.5f), new Vector3(6.2f, 0f, 4.5f) }, 3.0f, 8.0f);
@@ -633,8 +871,9 @@ namespace HarputEscape.EditorTools
                 new EditorBuildSettingsScene("Assets/_Project/Scenes/03_Surlar.unity", true),
             };
 
-            EditorSceneManager.OpenScene("Assets/_Project/Scenes/01_Zindan.unity");
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_MainMenu.unity");
             AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
         }
     }
 }

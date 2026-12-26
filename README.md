@@ -2,7 +2,7 @@
 
 > **Yıl 1122 · Harput (Süt Kalesi)** — Tarayıcıda oynanan, 3 bölümlü ve yaklaşık 5 dakikalık 3D gizlilik/kaçış oyunu.
 
-Belek Gazi'nin 1122'de Urfa Kontu II. Baudouin'i Harput Kalesi'ne hapsetmesinden esinlenen bu oyunda, gün doğmadan üç anahtarı toplayıp Artuklu nöbetçilerine yakalanmadan kaleden kaçmaya çalışırsın.
+Yıl 1122'de iftiraya uğrayarak Harput Kalesi'nin kaya zindanına atılan Harputlu Çıracı Gakko olarak, gün doğmadan üç anahtarı toplayıp nöbetçilere yakalanmadan kaleden kaçmaya çalışırsın.
 
 ---
 
@@ -11,23 +11,25 @@ Belek Gazi'nin 1122'de Urfa Kontu II. Baudouin'i Harput Kalesi'ne hapsetmesinden
 | Sahne | Bölüm | Amaç |
 | :--- | :--- | :--- |
 | `00_MainMenu` | **Başlangıç** | Hikâye özeti, kontroller ve oyunu başlatma |
-| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç, II. Baudouin'in ipucunu dinle ve **1. Anahtarı** bul |
-| `02_KaleIci` | **2. Kale İçi** | Şalteri indir, fıçılarda saklan ve Meteris Kapısı için **2. Anahtarı** al |
-| `03_Surlar` | **3. Surlar** | Şafak gölgesinde ilerle, **3. Anahtarı** al ve Eğri Minare ufkundan kaç |
+| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç (ya da süt harçlı çatlaktan sız), yaşlı mahkûmu dinle ve **1. Anahtarı** bul |
+| `02_KaleIci` | **2. Kale İçi** | Şalteri indir, fıçılarda saklan, `[F]` ile zaman geçitlerini kullan ve Meteris Kapısı için **2. Anahtarı** al |
+| `03_Surlar` | **3. Surlar** | Şafak gölgesinde ilerle, `[F]` ile Bugün'de Eğri Minare gölgesini izle, **3. Anahtarı** al ve kapıdan kaç |
 
 - **Kazanma:** 3 anahtarı toplayıp gün doğumu sayacı (`05:30`) bitmeden 3. bölümdeki çıkış kapısına ulaşmak.
-- **Kaybetme:** Nöbetçilere yakalanmak veya gün doğumu sayacının `00:00`'a düşmesi.
+- **Kaybetme:** Nöbetçilere yakalanmak *(bölümü tekrarlama imkânıyla)* veya gün doğumu sayacının `00:00`'a düşmesi.
 
 ---
 
 ## Öne Çıkan Mekanikler & Harput Öğeleri
 
+- **Zaman Çırası — `1122 ↔ Bugün` (`[F]`, `EraObject`):** Çıra ışığında `1122` yılındaki sağlam kale duvarları ile `Bugün` harap olmuş geçitler arasında geçiş yap. Yıkık duvarlardan kestirme aç, yalnızca Bugün'de görünen **Eğri Minare**'nin gölgesinden faydalan!
+- **Süt Kalesi Çatlakları (`InteractableProp.MilkPassage`):** Efsaneye göre harcı sütle yoğrulan duvarların zayıf noktalarından `[E]` ile sessizce sız.
 - **Şafak & Gölge Gizliliği (`DawnLighting`, `ShadowExposure`):** Süre ilerledikçe gün doğar; gölgelerde görünürlüğün azalırken açık gün ışığında fark edilme riskin artar.
-- **Raycast Görüş Konileri (`GuardAI`):** Nöbetçiler devriye gezer, duvarların arkasını göremez ve şüphe/alarm durumlarına geçer.
-- **Saklanma Noktaları (`HideSpot`):** Avlu ve koridorlardaki fıçı/siper noktalarına `[E]` ile girip gizlenebilirsin.
+- **Raycast Görüş Konileri (`GuardAI`):** Nöbetçiler devriye gezer, duvarların arkasını göremez, koşma sesine ve atılan taşlara tepki verir.
+- **Saklanma Noktaları (`HideSpot`):** Avlu ve koridorlardaki fıçı/siper noktalarına `[E]` ile girip gizlenebilirsin *(kovalanırken önce izini kaybettirmen gerekir)*.
 - **Dikkat Dağıtma Taşı (`PlayerController`):** Fare ile hedef alıp **Sol Tık** yaptığında çakıl taşı fırlatır ve yakındaki nöbetçileri o sese çekersin.
 - **Keşiş Pelerini (`GameManager`):** Her bölümde tek kullanımlık `[Q]` yeteneğiyle `4.5` saniye boyunca fark edilmeden süzülebilirsin.
-- **Harput Yerel Öğeleri:** Süt Kalesi kalker mimarisi, kaya sarnıcı & Meteris Kapısı, Belek Gazi / II. Baudouin göndermeleri ve 3. bölüm ufkunda **Eğri Minare** silueti *(ibadet yeri olarak sadece yön/ufuk nirengisidir, dövüş içermez)*.
+- **Eğri Minare & Tarihî Uyum:** 1156–1157'de inşa edilen Eğri Minare yalnızca `Bugün` zaman katmanında belirir; ibadet yeri olarak içine girilmez ve dövüş içermez.
 
 ---
 
@@ -36,10 +38,12 @@ Belek Gazi'nin 1122'de Urfa Kontu II. Baudouin'i Harput Kalesi'ne hapsetmesinden
 | Tuş / Girdi | Eylem |
 | :--- | :--- |
 | `WASD` / `Ok Tuşları` | Hareket |
-| `Shift` | Çömelme / Sessiz yürüyüş |
-| `E` | Etkileşim (kilidi aç, şalter indir, saklan/çık, ipucu oku) |
+| `Shift` | Çömelme & Sessiz yürüyüş (ayak sesi çıkmaz) |
+| `E` | Etkileşim (kilit aç, şalter indir, saklan/çık, süt çatlağından sız, ipucu oku) |
 | `Sol Tık` (Fare) | Hedeflenen noktaya dikkat dağıtıcı çakıl taşı fırlatma |
 | `Q` | Keşiş Pelerini (bölüm başı 1 hak, 4.5 sn gizlilik) |
+| `F` | Zaman Çırası (`1122` Kale ↔ `Bugün` Harabe geçişi) |
+| `Sağ Tık` / `Tab` | Sağ Tık ile etrafa bakma / `Tab` ile fare kilidini açıp kapama |
 | `Esc` | Duraklatma menüsü |
 
 ---
@@ -54,6 +58,8 @@ Belek Gazi'nin 1122'de Urfa Kontu II. Baudouin'i Harput Kalesi'ne hapsetmesinden
 HarputKalesindenKacis/
 ├── Assets/_Project/
 │   ├── Materials/          # Prosedürel/PBR kale, zindan, zırh ve su materyalleri
+│   ├── Meshes/             # Dünya ölçekli UV tekrarlı mimari mesh'ler
+│   ├── Resources/          # WebGL uyumlu TurkishUI.ttf fontu ve temel materyaller
 │   ├── Scenes/             # 00_MainMenu, 01_Zindan, 02_KaleIci, 03_Surlar
 │   └── Scripts/
 │       ├── Characters/     # HumanoidRigBuilder, CharacterAnimator
@@ -62,7 +68,7 @@ HarputKalesindenKacis/
 │       ├── Player/         # PlayerController
 │       ├── Stealth/        # GuardAI
 │       ├── UI/             # HudController
-│       └── World/          # DawnLighting, ShadowExposure, HideSpot, InteractableProp, KeyPickup, LevelDoor, TorchFlicker, WaterScroller, FlagWave, MenuCameraDrift
+│       └── World/          # DawnLighting, EraObject, ShadowExposure, HideSpot, InteractableProp, KeyPickup, LevelDoor, TorchFlicker, WaterScroller, FlagWave, MenuCameraDrift
 ├── Packages/
 └── ProjectSettings/
 ```

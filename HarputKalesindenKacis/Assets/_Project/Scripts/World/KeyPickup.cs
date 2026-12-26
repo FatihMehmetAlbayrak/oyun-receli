@@ -47,8 +47,9 @@ namespace HarputEscape
                 {
                     _collected = true;
                     _player.TriggerMicroShake(0.12f);
-                    SpawnGoldBurst(transform.position);
+                    // Collect key BEFORE visual burst so an effect failure can never block progression
                     GameManager.Instance?.CollectKey(keyNumber);
+                    SpawnGoldBurst(transform.position);
                     Destroy(gameObject);
                 }
             }
@@ -76,7 +77,11 @@ namespace HarputEscape
             var psr = go.GetComponent<ParticleSystemRenderer>();
             if (psr != null)
             {
-                var pMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                Shader shdr = Shader.Find("Universal Render Pipeline/Unlit");
+                Material baseMat = Resources.Load<Material>("Materials/UnlitBase");
+                Material pMat = shdr != null
+                    ? new Material(shdr)
+                    : (baseMat != null ? new Material(baseMat) : new Material(Shader.Find("Sprites/Default")));
                 pMat.SetColor("_BaseColor", new Color(1f, 0.86f, 0.28f));
                 psr.material = pMat;
             }

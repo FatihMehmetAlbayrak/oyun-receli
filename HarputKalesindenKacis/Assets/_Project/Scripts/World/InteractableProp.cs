@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace HarputEscape
 {
-    public enum InteractType { LoreHint, SwitchLever, CellPicklock, EscapeRaft }
+    public enum InteractType { LoreHint, SwitchLever, CellPicklock, EscapeRaft, MilkPassage }
 
     public class InteractableProp : MonoBehaviour
     {
@@ -14,6 +14,8 @@ namespace HarputEscape
         public GameObject linkedBarrier;
         public Transform leverPivot;
         public Renderer statusRenderer;
+        public Transform passagePointA;
+        public Transform passagePointB;
         public bool oneShot = false;
 
         private bool _used;
@@ -50,7 +52,9 @@ namespace HarputEscape
 
         private void Activate()
         {
-            _used = true;
+            if (type != InteractType.MilkPassage)
+                _used = true;
+
             switch (type)
             {
                 case InteractType.LoreHint:
@@ -71,6 +75,20 @@ namespace HarputEscape
                         linkedBarrier.SetActive(false);
                     GameManager.Instance?.MarkSwitchActivated();
                     GameManager.Instance?.ShowBanner(string.IsNullOrEmpty(messageText) ? "Geçit açıldı!" : messageText, 3.8f);
+                    break;
+                case InteractType.MilkPassage:
+                    if (passagePointA != null && passagePointB != null && _player != null)
+                    {
+                        float dA = Vector3.Distance(_player.Position, passagePointA.position);
+                        float dB = Vector3.Distance(_player.Position, passagePointB.position);
+                        Vector3 dest = dA < dB ? passagePointB.position : passagePointA.position;
+                        var cc = _player.GetComponent<CharacterController>();
+                        if (cc != null) cc.enabled = false;
+                        _player.transform.position = new Vector3(dest.x, _player.transform.position.y, dest.z);
+                        if (cc != null) cc.enabled = true;
+                        AudioManager.Instance?.PlayCloak();
+                        GameManager.Instance?.ShowBanner(string.IsNullOrEmpty(messageText) ? "Süt harçlı çatlaktan sessizce sızdın!" : messageText, 3.2f);
+                    }
                     break;
                 case InteractType.EscapeRaft:
                     GameManager.Instance?.ShowBanner(messageText, 4f);

@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace HarputEscape
@@ -46,6 +47,8 @@ namespace HarputEscape
         private float _camYaw;
         private float _pitch = 13f;
         private float _freeLookOffset;
+        private Vector3 _preHidePosition;
+        private GameState _lastObservedState = GameState.Menu;
 
         private void Awake()
         {
@@ -64,6 +67,11 @@ namespace HarputEscape
             _camYaw = transform.eulerAngles.y;
         }
 
+        private void Start()
+        {
+            ApplyPreferredCursorLock();
+        }
+
         private void OnDisable()
         {
             if (Cursor.lockState == CursorLockMode.Locked)
@@ -73,18 +81,36 @@ namespace HarputEscape
             }
         }
 
+        private void ApplyPreferredCursorLock()
+        {
+            if (GameManager.Instance != null && GameManager.Instance.State == GameState.Playing)
+            {
+                bool lockIt = GameManager.Instance.PreferredCursorLocked;
+                Cursor.lockState = lockIt ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !lockIt;
+            }
+        }
+
         public void SetHidden(bool hidden, Vector3 anchorPos)
         {
+            if (hidden && !IsHidden)
+                _preHidePosition = transform.position;
+
             IsHidden = hidden;
             if (GameManager.Instance != null)
                 GameManager.Instance.IsPlayerHidden = hidden;
             foreach (var r in _renderers) r.enabled = !hidden;
+
+            _cc.enabled = false;
             if (hidden)
             {
-                _cc.enabled = false;
                 transform.position = new Vector3(anchorPos.x, transform.position.y, anchorPos.z);
-                _cc.enabled = true;
             }
+            else if (_preHidePosition != Vector3.zero)
+            {
+                transform.position = _preHidePosition;
+            }
+            _cc.enabled = true;
         }
 
         public void TriggerMicroShake(float duration = 0.16f)
@@ -94,14 +120,22 @@ namespace HarputEscape
 
         private void Update()
         {
-            if (GameManager.Instance != null && GameManager.Instance.State != GameState.Playing)
+            GameState curState = GameManager.Instance != null ? GameManager.Instance.State : GameState.Playing;
+            if (curState != GameState.Playing)
             {
+                _lastObservedState = curState;
                 if (Cursor.lockState == CursorLockMode.Locked)
                 {
                     Cursor.lockState = CursorLockMode.None;
                     Cursor.visible = true;
                 }
                 return;
+            }
+
+            if (_lastObservedState != GameState.Playing)
+            {
+                _lastObservedState = GameState.Playing;
+                ApplyPreferredCursorLock();
             }
 
             if (_shadow != null && GameManager.Instance != null)
@@ -128,6 +162,8 @@ namespace HarputEscape
                 bool lockNow = Cursor.lockState != CursorLockMode.Locked;
                 Cursor.lockState = lockNow ? CursorLockMode.Locked : CursorLockMode.None;
                 Cursor.visible = !lockNow;
+                if (GameManager.Instance != null)
+                    GameManager.Instance.PreferredCursorLocked = lockNow;
                 _freeLookOffset = 0f;
             }
 
@@ -140,20 +176,17 @@ namespace HarputEscape
             Vector2 delta = mouse.delta.ReadValue();
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                // True TPS: Mouse turns character heading AND camera together!
                 transform.Rotate(0f, delta.x * mouseSensitivity, 0f);
                 _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, pitchMin, pitchMax);
                 _freeLookOffset = 0f;
             }
             else if (mouse.rightButton.isPressed)
             {
-                // Hold Right-Click to peek/orbit around character without locking cursor
                 _freeLookOffset += delta.x * mouseSensitivity;
                 _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, pitchMin, pitchMax);
             }
             else
             {
-                // Smoothly swing right back behind the character's facing direction!
                 _freeLookOffset = Mathf.Lerp(_freeLookOffset, 0f, Time.deltaTime * 5.0f);
             }
         }
@@ -175,12 +208,10 @@ namespace HarputEscape
             Vector3 moveDir;
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                // Locked mouse TPS: mouse steers heading, A/D strafes relative to character!
                 moveDir = transform.forward * v + transform.right * h;
             }
             else
             {
-                // Default WebGL-friendly Follow TPS: A/D smoothly turns character AND camera follows behind!
                 if (Mathf.Abs(h) > 0.01f)
                 {
                     float reverseFlip = v < -0.1f ? -0.8f : 1.0f;
@@ -203,11 +234,27 @@ namespace HarputEscape
                 _stepTimer -= Time.deltaTime;
                 if (_stepTimer <= 0f)
                 {
-                    _stepTimer = IsCrouching ? 0.48f : 0.30f;
+                    _stepTimer = IsCrouching ? 0.48f : 0.32f;
                     AudioManager.Instance?.PlayFootstep(IsCrouching);
-                    if (!IsCrouching) SpawnStepDust();
+                    if (!IsCrouching)
+                    {
+                        SpawnStepDust();
+                        GameManager.Instance?.EmitFootstepNoise(transform.position, 4.6f);
+                    }
                 }
             }
+        }
+
+        private static Material CreateSafeUnlitMaterial(Color color)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+            Material baseMat = Resources.Load<Material>("Materials/UnlitBase");
+            Material mat = sh != null
+                ? new Material(sh)
+                : (baseMat != null ? new Material(baseMat) : new Material(Shader.Find("Sprites/Default")));
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            else mat.color = color;
+            return mat;
         }
 
         private void SpawnStepDust()
@@ -217,9 +264,7 @@ namespace HarputEscape
             Destroy(puff.GetComponent<Collider>());
             puff.transform.position = transform.position + new Vector3(Random.Range(-0.14f, 0.14f), 0.10f, Random.Range(-0.14f, 0.14f));
             puff.transform.localScale = Vector3.one * 0.15f;
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            mat.SetColor("_BaseColor", new Color(0.76f, 0.72f, 0.64f, 0.42f));
-            puff.GetComponent<Renderer>().material = mat;
+            puff.GetComponent<Renderer>().material = CreateSafeUnlitMaterial(new Color(0.76f, 0.72f, 0.64f, 0.42f));
             StartCoroutine(FadeAndDestroy(puff, 0.28f, 0.36f));
         }
 
@@ -246,8 +291,18 @@ namespace HarputEscape
             if (kb != null && kb.qKey.wasPressedThisFrame)
                 GameManager.Instance?.TryUseCloak();
 
+            if (kb != null && kb.fKey.wasPressedThisFrame)
+                GameManager.Instance?.TryToggleEra(() => EraObject.CanReturnTo1122(transform.position));
+
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && followCamera != null)
             {
+                if (Cursor.lockState != CursorLockMode.Locked &&
+                    EventSystem.current != null &&
+                    EventSystem.current.IsPointerOverGameObject())
+                {
+                    return;
+                }
+
                 if (GameManager.Instance != null && !GameManager.Instance.CanThrowStone)
                     return;
 
@@ -286,8 +341,10 @@ namespace HarputEscape
             stone.transform.localScale = Vector3.one * 0.20f;
             Destroy(stone.GetComponent<Collider>());
             var r = stone.GetComponent<Renderer>();
-            r.material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            r.material.SetColor("_BaseColor", new Color(0.86f, 0.81f, 0.68f));
+            Shader litSh = Shader.Find("Universal Render Pipeline/Lit");
+            if (litSh != null) r.material = new Material(litSh);
+            if (r.material.HasProperty("_BaseColor"))
+                r.material.SetColor("_BaseColor", new Color(0.86f, 0.81f, 0.68f));
 
             float dur = 0.30f, t = 0f;
             while (t < dur)
@@ -314,8 +371,7 @@ namespace HarputEscape
             ring.transform.localScale = new Vector3(0.4f, 0.02f, 0.4f);
 
             var r = ring.GetComponent<Renderer>();
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            mat.SetColor("_BaseColor", new Color(0.95f, 0.86f, 0.45f, 0.85f));
+            var mat = CreateSafeUnlitMaterial(new Color(0.95f, 0.86f, 0.45f, 0.85f));
             r.material = mat;
 
             float dur = 0.55f, t = 0f;
@@ -325,7 +381,9 @@ namespace HarputEscape
                 float u = t / dur;
                 float s = Mathf.Lerp(0.5f, 6.8f, u);
                 ring.transform.localScale = new Vector3(s, 0.02f, s);
-                mat.SetColor("_BaseColor", Color.Lerp(new Color(0.95f, 0.86f, 0.45f, 0.9f), new Color(0.95f, 0.86f, 0.45f, 0f), u));
+                Color col = Color.Lerp(new Color(0.95f, 0.86f, 0.45f, 0.9f), new Color(0.95f, 0.86f, 0.45f, 0f), u);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+                else mat.color = col;
                 yield return null;
             }
             Destroy(ring);
@@ -349,7 +407,6 @@ namespace HarputEscape
         {
             if (followCamera == null) return;
 
-            // Smoothly follow behind the character's exact facing angle!
             float targetYaw = transform.eulerAngles.y + _freeLookOffset;
             _camYaw = Mathf.LerpAngle(_camYaw, targetYaw, Time.deltaTime * cameraFollowSmooth);
 

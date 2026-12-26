@@ -18,7 +18,7 @@ namespace HarputEscape
         public static GameManager Instance { get; private set; }
 
         [Header("Game Rules")]
-        public float totalDurationSeconds = 330f; // 5m 30s dawn countdown for ~5 min gameplay
+        public float totalDurationSeconds = 330f; // 5m 30s dawn countdown
         public int totalKeysRequired = 3;
 
         public GameState State { get; private set; } = GameState.Menu;
@@ -36,23 +36,35 @@ namespace HarputEscape
         public bool IsCloaked => CloakRemaining > 0f;
         public bool IsPlayerHidden { get; set; }
         public bool IsPlayerInSunlight { get; set; }
+        public bool IsBeingChased { get; private set; }
+        public bool IsEraToday { get; private set; }
+        public float EraCooldownRemaining { get; private set; }
+        public bool PreferredCursorLocked { get; set; }
         public float StoneCooldownRemaining { get; private set; }
         public bool CanThrowStone => StoneCooldownRemaining <= 0f;
         public string ActiveInteractPrompt { get; private set; } = "";
         public float FadeAlpha { get; private set; }
         public bool SwitchActivatedThisLevel { get; private set; }
+        public bool CanRetryLevel => State == GameState.Lost && RemainingTime > 5f && CurrentLevelNumber >= 1;
 
         public event Action OnStateChanged;
+        public event Action OnEraChanged;
         public event Action<string, float> OnBannerRequested;
         public event Action<Vector3, float> OnDistractionSound;
+        public event Action<Vector3, float> OnFootstepNoise;
 
         private const string MainMenuScene = "00_MainMenu";
         private static readonly string[] LevelScenes = { "01_Zindan", "02_KaleIci", "03_Surlar" };
         private static readonly string[] LevelTitles = { "1. Zindan", "2. Kale İçi", "3. Surlar" };
 
         private float _alertThisFrame;
+        private bool _chasedThisFrame;
         private float _promptClearTimer;
         private float _fadeTarget;
+        private float _levelStartTime = 330f;
+        private int _levelStartKeys;
+
+        private bool _handledInitialScene;
 
         private void Awake()
         {
@@ -67,6 +79,12 @@ namespace HarputEscape
             SceneManager.sceneLoaded += HandleSceneLoaded;
         }
 
+        private void Start()
+        {
+            if (!_handledInitialScene)
+                HandleSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+        }
+
         private void OnDestroy()
         {
             if (Instance == this)
@@ -75,9 +93,14 @@ namespace HarputEscape
 
         private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            _handledInitialScene = true;
             _alertThisFrame = 0f;
+            _chasedThisFrame = false;
+            IsBeingChased = false;
             MaxAlertLevel = 0f;
             StoneCooldownRemaining = 0f;
+            EraCooldownRemaining = 0f;
+            IsEraToday = false;
             IsPlayerHidden = false;
             IsPlayerInSunlight = false;
             SwitchActivatedThisLevel = false;
@@ -100,11 +123,14 @@ namespace HarputEscape
                 {
                     CurrentLevelNumber = i + 1;
                     CurrentLevelName = LevelTitles[i];
+                    _levelStartTime = RemainingTime;
+                    _levelStartKeys = KeysCollected;
                     CloakCharges = 1;
                     CloakRemaining = 0f;
                     State = GameState.Playing;
                     Time.timeScale = 1f;
                     AudioManager.Instance?.SetAmbience(i + 1);
+                    OnEraChanged?.Invoke();
                     OnStateChanged?.Invoke();
                     ShowBanner(GetLevelIntro(i), 5.5f);
                     return;
@@ -116,9 +142,9 @@ namespace HarputEscape
         {
             switch (idx)
             {
-                case 0: return "1. Zindan: Hücre kilidini [E] ile aç, II. Baudouin'i dinle ve 1. anahtarı bul!";
-                case 1: return "2. Kale İçi: Şalteri indir, fıçılarda saklan ve Meteris Kapısı için 2. anahtarı al!";
-                case 2: return "3. Surlar: Şafak gölgesinde kal! 3. anahtarı al ve Eğri Minare ufkundan kaç!";
+                case 0: return "1. Zindan: Hücre kilidini [E] ile aç, yaşlı mahkûmu dinle ve 1. anahtarı bul!";
+                case 1: return "2. Kale İçi: Şalteri indir, [F] ile zamanı (1122 ↔ Bugün) değiştir ve 2. anahtarı al!";
+                case 2: return "3. Surlar: [F] ile Bugün'de Eğri Minare gölgesini izle, 3. anahtarla kapıdan kaç!";
                 default: return "";
             }
         }
@@ -155,14 +181,18 @@ namespace HarputEscape
                 CloakRemaining = Mathf.Max(0f, CloakRemaining - Time.deltaTime);
             if (StoneCooldownRemaining > 0f)
                 StoneCooldownRemaining = Mathf.Max(0f, StoneCooldownRemaining - Time.deltaTime);
+            if (EraCooldownRemaining > 0f)
+                EraCooldownRemaining = Mathf.Max(0f, EraCooldownRemaining - Time.deltaTime);
 
             MaxAlertLevel = Mathf.Lerp(MaxAlertLevel, _alertThisFrame, Time.deltaTime * 10f);
             if (MaxAlertLevel > PeakAlertEver) PeakAlertEver = MaxAlertLevel;
+            IsBeingChased = _chasedThisFrame;
             _alertThisFrame = 0f;
+            _chasedThisFrame = false;
 
             if (RemainingTime <= 0f)
             {
-                TriggerCatch("Gün doğdu! Belek Gazi'nin muhafızları surları kuşattı.");
+                TriggerCatch("Gün doğdu! Kale muhafızları tüm surları kuşattı.");
             }
         }
 
@@ -178,15 +208,41 @@ namespace HarputEscape
             OnStateChanged?.Invoke();
         }
 
-        public void ReportAlert(float value)
+        public void ReportAlert(float value, bool chasing = false)
         {
             if (value > _alertThisFrame) _alertThisFrame = value;
+            if (chasing) _chasedThisFrame = true;
+        }
+
+        public bool TryToggleEra(Func<bool> canReturnTo1122Check)
+        {
+            if (State != GameState.Playing || EraCooldownRemaining > 0f) return false;
+
+            if (IsEraToday && canReturnTo1122Check != null && !canReturnTo1122Check())
+            {
+                ShowBanner("Taş duvarın içindeyken 1122'ye dönülemez! Açık alana çık.", 2.6f);
+                return false;
+            }
+
+            IsEraToday = !IsEraToday;
+            EraCooldownRemaining = 0.8f;
+            AudioManager.Instance?.PlayUnlock();
+            OnEraChanged?.Invoke();
+            OnStateChanged?.Invoke();
+            ShowBanner(
+                IsEraToday
+                    ? "BUGÜN (Harabe): Yıkık geçitler açıldı, ufukta Eğri Minare göründü!"
+                    : "YIL 1122 (Kale): Kale duvarları yeniden yükseldi.",
+                2.8f);
+            return true;
         }
 
         public void StartGame()
         {
             RemainingTime = totalDurationSeconds;
             KeysCollected = 0;
+            _levelStartTime = totalDurationSeconds;
+            _levelStartKeys = 0;
             LossReason = "";
             PeakAlertEver = 0f;
             StonesThrownCount = 0;
@@ -194,18 +250,37 @@ namespace HarputEscape
             CloakCharges = 1;
             CloakRemaining = 0f;
             StoneCooldownRemaining = 0f;
+            EraCooldownRemaining = 0f;
+            IsEraToday = false;
             IsPlayerHidden = false;
             IsPlayerInSunlight = false;
+            IsBeingChased = false;
             Time.timeScale = 1f;
             State = GameState.Playing;
             AudioManager.Instance?.PlayUnlock();
             SceneManager.LoadScene(LevelScenes[0]);
         }
 
+        public void RetryCurrentLevel()
+        {
+            int idx = Mathf.Clamp(CurrentLevelNumber - 1, 0, LevelScenes.Length - 1);
+            RemainingTime = Mathf.Max(45f, _levelStartTime);
+            KeysCollected = _levelStartKeys;
+            LossReason = "";
+            IsEraToday = false;
+            IsPlayerHidden = false;
+            IsBeingChased = false;
+            Time.timeScale = 1f;
+            State = GameState.Playing;
+            AudioManager.Instance?.PlayUnlock();
+            SceneManager.LoadScene(LevelScenes[idx]);
+        }
+
         public void RestartGame() => StartGame();
 
         public void ReturnToMenu()
         {
+            PreferredCursorLocked = false;
             Time.timeScale = 1f;
             State = GameState.Menu;
             SceneManager.LoadScene(MainMenuScene);
@@ -292,6 +367,11 @@ namespace HarputEscape
         {
             AudioManager.Instance?.PlayStoneTap();
             OnDistractionSound?.Invoke(position, radius);
+        }
+
+        public void EmitFootstepNoise(Vector3 position, float radius)
+        {
+            OnFootstepNoise?.Invoke(position, radius);
         }
 
         public void ShowBanner(string message, float duration = 3.5f)

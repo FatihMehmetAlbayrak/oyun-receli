@@ -36,10 +36,18 @@ namespace HarputEscape
 
                 if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
                 {
+                    if (!_isPlayerInside && GameManager.Instance != null && GameManager.Instance.IsBeingChased)
+                    {
+                        GameManager.Instance.ShowBanner("Nöbetçi peşindeyken saklanamazsın — önce izini kaybettir!", 2.4f);
+                        return;
+                    }
+
                     _isPlayerInside = !_isPlayerInside;
                     _player.SetHidden(_isPlayerInside, transform.position);
                     AudioManager.Instance?.PlayCloak();
-                    GameManager.Instance?.ShowBanner(_isPlayerInside ? "Saklandın! Nöbetçiler yakına gelmedikçe seni göremez." : "Saklanma noktasından çıktın.", 2.2f);
+                    GameManager.Instance?.ShowBanner(
+                        _isPlayerInside ? "Saklandın! Nöbetçi görüşünden gizlendin." : "Saklanma noktasından çıktın.",
+                        2.2f);
                 }
             }
             else if (_isPlayerInside)

@@ -87,6 +87,12 @@ namespace HarputEscape.EditorTools
             return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), ty);
         }
 
+        private static float SmoothRange(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / Mathf.Max(0.0001f, edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
         private static float Fbm(float u, float v, int baseFreq, int seed)
         {
             float sum = 0f, amp = 0.5f;
@@ -120,19 +126,20 @@ namespace HarputEscape.EditorTools
                     int col = Mathf.FloorToInt(cu) % cols;
                     float ru = cu - Mathf.Floor(cu);
 
-                    float wobble = (Fbm(u, v, 8, seed) - 0.5f) * 0.045f;
-                    float edgeV = Mathf.Min(rv + wobble, 1f - rv - wobble);
-                    float edgeU = Mathf.Min(ru + wobble * 0.7f, 1f - ru - wobble * 0.7f);
-                    float edge = Mathf.Min(edgeU * 1.1f, edgeV);
+                    float wobble = (Fbm(u, v, 8, seed) - 0.5f) * 0.018f;
+                    float edgeV = Mathf.Min(rv + wobble, 1f - rv + wobble);
+                    float edgeU = Mathf.Min(ru + wobble * 0.7f, 1f - ru + wobble * 0.7f);
+                    float edge = Mathf.Min(edgeU * 1.25f, edgeV);
 
-                    float mortarMask = Mathf.SmoothStep(0.015f, 0.075f, edge);
+                    float mortarMask = SmoothRange(0.045f, 0.085f, edge);
+                    float bevel = SmoothRange(0.085f, 0.16f, edge);
                     float grain = Fbm(u, v, 16, seed + 17);
-                    float blockVar = (Hash(col, row, seed + 91) - 0.5f) * 0.14f;
+                    float blockVar = (Hash(col, row, seed + 91) - 0.5f) * 0.28f;
 
-                    Color stoneCol = baseCol * (0.86f + grain * 0.24f + blockVar);
-                    Color finalCol = Color.Lerp(mortarCol * (0.85f + grain * 0.2f), stoneCol, mortarMask);
+                    Color stoneCol = baseCol * (0.80f + grain * 0.30f + blockVar) * (0.86f + 0.14f * bevel);
+                    Color finalCol = Color.Lerp(mortarCol * (0.82f + grain * 0.18f), stoneCol, mortarMask);
                     alb.SetPixel(x, y, finalCol);
-                    h[x, y] = mortarMask * 0.75f + grain * 0.25f;
+                    h[x, y] = mortarMask * (0.65f + 0.20f * bevel) + grain * 0.15f;
                 }
             }
             alb.Apply();
@@ -153,7 +160,7 @@ namespace HarputEscape.EditorTools
                 float v = (float)y / size;
                 int plank = Mathf.FloorToInt(v * planks);
                 float rv = v * planks - plank;
-                float seam = Mathf.SmoothStep(0.01f, 0.045f, Mathf.Min(rv, 1f - rv));
+                float seam = SmoothRange(0.01f, 0.045f, Mathf.Min(rv, 1f - rv));
                 float pVar = (Hash(plank, 3, seed) - 0.5f) * 0.16f;
 
                 for (int x = 0; x < size; x++)
@@ -186,7 +193,7 @@ namespace HarputEscape.EditorTools
                 {
                     float u = (float)x / size;
                     float n = Fbm(u, v, 10, seed);
-                    float rust = Mathf.SmoothStep(0.58f, 0.82f, n);
+                    float rust = SmoothRange(0.58f, 0.82f, n);
                     Color c = Color.Lerp(baseCol * (0.85f + n * 0.3f), rustCol, rust * 0.7f);
                     alb.SetPixel(x, y, c);
                     h[x, y] = n;
@@ -283,11 +290,11 @@ namespace HarputEscape.EditorTools
         public static void GenerateAllProjectMaterials()
         {
             EnsureFolders();
-            BuildStoneSet("SutKalesiLimestone", new Color(0.86f, 0.82f, 0.72f), new Color(0.42f, 0.39f, 0.34f), 6, 4, 0.22f, 4.5f, 11, 2.0f);
-            BuildStoneSet("DungeonWall", new Color(0.46f, 0.48f, 0.54f), new Color(0.18f, 0.19f, 0.24f), 7, 4, 0.26f, 5.2f, 23, 2.2f);
-            BuildStoneSet("DungeonFloor", new Color(0.38f, 0.40f, 0.46f), new Color(0.15f, 0.16f, 0.21f), 8, 8, 0.28f, 4.8f, 37, 4.0f);
-            BuildStoneSet("CourtyardFloor", new Color(0.50f, 0.45f, 0.39f), new Color(0.22f, 0.19f, 0.16f), 10, 8, 0.20f, 4.4f, 49, 4f);
-            BuildStoneSet("EgriMinareBrick", new Color(0.64f, 0.31f, 0.20f), new Color(0.30f, 0.19f, 0.14f), 14, 7, 0.18f, 4.2f, 61, 2f);
+            BuildStoneSet("SutKalesiLimestone", new Color(0.86f, 0.80f, 0.69f), new Color(0.36f, 0.33f, 0.28f), 6, 4, 0.22f, 6.0f, 11, 1.0f);
+            BuildStoneSet("DungeonWall", new Color(0.48f, 0.51f, 0.58f), new Color(0.14f, 0.15f, 0.20f), 7, 4, 0.24f, 6.5f, 23, 1.0f);
+            BuildStoneSet("DungeonFloor", new Color(0.38f, 0.40f, 0.47f), new Color(0.12f, 0.13f, 0.18f), 8, 8, 0.26f, 5.8f, 37, 1.0f);
+            BuildStoneSet("CourtyardFloor", new Color(0.54f, 0.48f, 0.40f), new Color(0.18f, 0.15f, 0.12f), 8, 6, 0.20f, 5.5f, 49, 1.0f);
+            BuildStoneSet("EgriMinareBrick", new Color(0.68f, 0.34f, 0.21f), new Color(0.28f, 0.18f, 0.14f), 14, 7, 0.18f, 5.0f, 61, 1.0f);
             BuildWoodSet("CrateWood", new Color(0.52f, 0.35f, 0.19f), new Color(0.24f, 0.15f, 0.08f), 0.24f, 71);
             BuildWoodSet("DoorWood", new Color(0.38f, 0.23f, 0.12f), new Color(0.16f, 0.09f, 0.05f), 0.26f, 83);
             BuildWoodSet("WoodDark", new Color(0.26f, 0.16f, 0.09f), new Color(0.12f, 0.07f, 0.04f), 0.22f, 97);

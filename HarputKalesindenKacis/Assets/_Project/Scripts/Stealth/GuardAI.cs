@@ -6,12 +6,12 @@ namespace HarputEscape
     {
         public Vector3[] patrolPoints;
         public float patrolSpeed = 2.6f;
-        public float chaseSpeed = 4.2f;
+        public float chaseSpeed = 4.0f;
         public float viewDistance = 7.6f;
         public float viewAngle = 62f;
-        public float catchDistance = 1.2f;
-        public float suspicionFillSpeed = 1.2f;
-        public float suspicionDrainSpeed = 0.65f;
+        public float catchDistance = 1.25f;
+        public float suspicionFillSpeed = 0.56f;
+        public float suspicionDrainSpeed = 0.45f;
         public bool stationaryLookout;
 
         private enum GuardState { Patrol, Investigate, Chase }
@@ -20,7 +20,8 @@ namespace HarputEscape
         private float _waitTimer;
         private float _suspicion;
         private Vector3 _investigateTarget;
-        private float _investigateTimer;
+        private float _investigateMoveTimer;
+        private float _investigateLookTimer;
         private PlayerController _player;
         private CharacterAnimator _anim;
         private Mesh _coneMesh;
@@ -45,22 +46,41 @@ namespace HarputEscape
             BuildAlertMarker();
 
             if (GameManager.Instance != null)
+            {
                 GameManager.Instance.OnDistractionSound += OnDistractionHeard;
+                GameManager.Instance.OnFootstepNoise += OnFootstepHeard;
+            }
         }
 
         private void OnDestroy()
         {
             if (GameManager.Instance != null)
+            {
                 GameManager.Instance.OnDistractionSound -= OnDistractionHeard;
+                GameManager.Instance.OnFootstepNoise -= OnFootstepHeard;
+            }
         }
 
         private void OnDistractionHeard(Vector3 pos, float radius)
         {
-            if (Vector3.Distance(transform.position, pos) <= radius && _state != GuardState.Chase)
+            if (Vector3.Distance(FlatPos(transform.position), FlatPos(pos)) <= radius && _state != GuardState.Chase)
             {
                 _state = GuardState.Investigate;
                 _investigateTarget = new Vector3(pos.x, transform.position.y, pos.z);
-                _investigateTimer = 3.5f;
+                _investigateMoveTimer = 4.8f;
+                _investigateLookTimer = 2.4f;
+            }
+        }
+
+        private void OnFootstepHeard(Vector3 pos, float radius)
+        {
+            if (_state != GuardState.Patrol) return;
+            if (Vector3.Distance(FlatPos(transform.position), FlatPos(pos)) <= radius)
+            {
+                _state = GuardState.Investigate;
+                _investigateTarget = new Vector3(pos.x, transform.position.y, pos.z);
+                _investigateMoveTimer = 2.8f;
+                _investigateLookTimer = 1.6f;
             }
         }
 
@@ -72,19 +92,21 @@ namespace HarputEscape
             if (_player == null)
                 _player = FindAnyObjectByType<PlayerController>();
 
-            bool seesPlayer = CheckVision();
+            float seenDist;
+            bool seesPlayer = CheckVision(out seenDist);
 
             if (seesPlayer)
             {
-                float sunBonus = (GameManager.Instance != null && GameManager.Instance.IsPlayerInSunlight) ? 1.45f : 1.0f;
-                _suspicion = Mathf.Clamp01(_suspicion + Time.deltaTime * suspicionFillSpeed * sunBonus);
-                if (!_playedAlert && _suspicion > 0.25f)
+                float sunBonus = (GameManager.Instance != null && GameManager.Instance.IsPlayerInSunlight) ? 1.40f : 1.0f;
+                float distFactor = Mathf.Lerp(1.55f, 0.72f, Mathf.Clamp01(seenDist / Mathf.Max(1f, viewDistance)));
+                _suspicion = Mathf.Clamp01(_suspicion + Time.deltaTime * suspicionFillSpeed * sunBonus * distFactor);
+                if (!_playedAlert && _suspicion > 0.22f)
                 {
                     _playedAlert = true;
                     AudioManager.Instance?.PlayAlert();
                     _player?.TriggerMicroShake(0.14f);
                 }
-                if (_suspicion >= 0.45f)
+                if (_suspicion >= 0.48f)
                     _state = GuardState.Chase;
             }
             else
@@ -99,7 +121,8 @@ namespace HarputEscape
                         _investigateTarget = _player != null
                             ? new Vector3(_player.Position.x, transform.position.y, _player.Position.z)
                             : transform.position;
-                        _investigateTimer = 2.2f;
+                        _investigateMoveTimer = 3.0f;
+                        _investigateLookTimer = 2.2f;
                     }
                 }
             }
@@ -110,7 +133,7 @@ namespace HarputEscape
                 _anim.IsChasing = _state == GuardState.Chase;
             }
 
-            GameManager.Instance?.ReportAlert(_suspicion);
+            GameManager.Instance?.ReportAlert(_suspicion, _state == GuardState.Chase);
 
             switch (_state)
             {
@@ -127,10 +150,6 @@ namespace HarputEscape
             {
                 GameManager.Instance?.TriggerCatch("Artuklu nöbetçisine yakalandın!");
             }
-            else if (_suspicion >= 1f && seesPlayer)
-            {
-                GameManager.Instance?.TriggerCatch("Nöbetçi seni fark edip alarm verdi!");
-            }
         }
 
         private bool IsPlayerSafeFromSight()
@@ -139,17 +158,18 @@ namespace HarputEscape
             return GameManager.Instance.IsCloaked || GameManager.Instance.IsPlayerHidden;
         }
 
-        private bool CheckVision()
+        private bool CheckVision(out float distToPlayer)
         {
+            distToPlayer = 999f;
             if (_player == null || IsPlayerSafeFromSight()) return false;
 
-            float effectiveRange = _player.IsCrouching ? viewDistance * 0.72f : viewDistance;
+            float effectiveRange = _player.IsCrouching ? viewDistance * 0.70f : viewDistance;
             if (GameManager.Instance != null && GameManager.Instance.IsPlayerInSunlight)
                 effectiveRange *= 1.18f;
 
             Vector3 toPlayer = FlatPos(_player.Position) - FlatPos(transform.position);
-            float dist = toPlayer.magnitude;
-            if (dist > effectiveRange) return false;
+            distToPlayer = toPlayer.magnitude;
+            if (distToPlayer > effectiveRange) return false;
 
             float angle = Vector3.Angle(FlatPos(transform.forward), toPlayer.normalized);
             if (angle > viewAngle * 0.5f) return false;
@@ -195,16 +215,17 @@ namespace HarputEscape
         private void UpdateInvestigate()
         {
             float dist = Vector3.Distance(FlatPos(transform.position), FlatPos(_investigateTarget));
-            if (dist > 0.5f && _investigateTimer > 1.8f)
+            if (dist > 0.65f && _investigateMoveTimer > 0f)
             {
-                MoveTowardWithAvoidance(_investigateTarget, patrolSpeed * 1.15f);
+                _investigateMoveTimer -= Time.deltaTime;
+                MoveTowardWithAvoidance(_investigateTarget, patrolSpeed * 1.18f);
+                return;
             }
-            else
-            {
-                transform.Rotate(Vector3.up, Mathf.Sin(Time.time * 2.5f) * 60f * Time.deltaTime);
-            }
-            _investigateTimer -= Time.deltaTime;
-            if (_investigateTimer <= 0f) _state = GuardState.Patrol;
+
+            transform.Rotate(Vector3.up, Mathf.Sin(Time.time * 2.5f) * 65f * Time.deltaTime);
+            _investigateLookTimer -= Time.deltaTime;
+            if (_investigateLookTimer <= 0f)
+                _state = GuardState.Patrol;
         }
 
         private void UpdateChase()
@@ -220,27 +241,70 @@ namespace HarputEscape
             if (dir.sqrMagnitude < 0.001f) return;
             dir.Normalize();
 
-            Vector3 origin = transform.position + Vector3.up * 0.9f;
-            float probeDist = 1.15f;
-            if (Physics.Raycast(origin, dir, out RaycastHit hit, probeDist))
+            Vector3 p1 = transform.position + Vector3.up * 0.45f;
+            Vector3 p2 = transform.position + Vector3.up * 1.45f;
+            float step = speed * Time.deltaTime;
+
+            // Slide along walls so chasing guards never walk through solid stone walls
+            if (Physics.CapsuleCast(p1, p2, 0.36f, dir, out RaycastHit hit, step + 0.38f))
             {
                 if (_player == null || (!hit.transform.IsChildOf(_player.transform) && hit.transform != _player.transform))
                 {
-                    Vector3 right = Vector3.Cross(Vector3.up, dir).normalized;
-                    bool rightClear = !Physics.Raycast(origin, right, 1.3f);
-                    bool leftClear = !Physics.Raycast(origin, -right, 1.3f);
-                    if (rightClear && !leftClear) dir = (dir + right * 1.6f).normalized;
-                    else if (leftClear && !rightClear) dir = (dir - right * 1.6f).normalized;
-                    else dir = (dir + right * 1.4f).normalized;
+                    Vector3 slide = Vector3.ProjectOnPlane(dir, new Vector3(hit.normal.x, 0f, hit.normal.z));
+                    if (slide.sqrMagnitude > 0.02f)
+                    {
+                        dir = slide.normalized;
+                    }
+                    else
+                    {
+                        Vector3 right = Vector3.Cross(Vector3.up, dir).normalized;
+                        bool rightClear = !Physics.CapsuleCast(p1, p2, 0.34f, right, 1.1f);
+                        dir = rightClear ? right : -right;
+                    }
+
+                    if (Physics.CapsuleCast(p1, p2, 0.34f, dir, out RaycastHit blockHit, step + 0.15f))
+                    {
+                        if (_player == null || (!blockHit.transform.IsChildOf(_player.transform) && blockHit.transform != _player.transform))
+                        {
+                            Quaternion rotBlocked = Quaternion.LookRotation(dir, Vector3.up);
+                            transform.rotation = Quaternion.Slerp(transform.rotation, rotBlocked, Time.deltaTime * 8.5f);
+                            return;
+                        }
+                    }
                 }
             }
 
-            transform.position += dir * speed * Time.deltaTime;
+            transform.position += dir * step;
             Quaternion rot = Quaternion.LookRotation(dir, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, rot, Time.deltaTime * 8.5f);
         }
 
         private Vector3 FlatPos(Vector3 p) => new Vector3(p.x, 0f, p.z);
+
+        private static Material CreateSafeUnlitMaterial(Color color, bool transparent)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+            Material baseMat = Resources.Load<Material>("Materials/UnlitBase");
+            Material mat = sh != null
+                ? new Material(sh)
+                : (baseMat != null ? new Material(baseMat) : new Material(Shader.Find("Sprites/Default")));
+
+            if (transparent)
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.renderQueue = 3000;
+            }
+
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            else mat.color = color;
+            return mat;
+        }
 
         private void BuildVisionCone()
         {
@@ -250,6 +314,7 @@ namespace HarputEscape
 
             var mf = coneGo.AddComponent<MeshFilter>();
             _coneRenderer = coneGo.AddComponent<MeshRenderer>();
+            _coneRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             _coneMesh = new Mesh();
             var verts = new Vector3[ConeSegments + 2];
@@ -265,14 +330,7 @@ namespace HarputEscape
             _coneMesh.triangles = tris;
             mf.mesh = _coneMesh;
 
-            var shader = Shader.Find("Universal Render Pipeline/Unlit");
-            _coneMaterial = new Material(shader);
-            _coneMaterial.SetFloat("_Surface", 1f);
-            _coneMaterial.SetFloat("_Blend", 0f);
-            _coneMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            _coneMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            _coneMaterial.SetInt("_ZWrite", 0);
-            _coneMaterial.renderQueue = 3000;
+            _coneMaterial = CreateSafeUnlitMaterial(new Color(0.98f, 0.85f, 0.32f, 0.24f), true);
             _coneRenderer.material = _coneMaterial;
             UpdateVisionConeGeometryAndColor();
             UpdateAlertMarker();
@@ -307,11 +365,12 @@ namespace HarputEscape
             if (_coneMaterial != null)
             {
                 Color target = _state == GuardState.Chase
-                    ? new Color(0.95f, 0.16f, 0.16f, 0.40f)
+                    ? new Color(0.95f, 0.16f, 0.16f, 0.42f)
                     : _state == GuardState.Investigate || _suspicion > 0.15f
                         ? new Color(1.0f, 0.56f, 0.12f, 0.34f)
                         : new Color(0.98f, 0.85f, 0.32f, 0.22f);
-                _coneMaterial.SetColor("_BaseColor", target);
+                if (_coneMaterial.HasProperty("_BaseColor")) _coneMaterial.SetColor("_BaseColor", target);
+                else _coneMaterial.color = target;
             }
         }
 
@@ -324,8 +383,7 @@ namespace HarputEscape
             _alertMarker.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
             _alertMarker.transform.localScale = Vector3.one * 0.30f;
             Destroy(_alertMarker.GetComponent<Collider>());
-            _alertMarkerMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            _alertMarkerMat.SetColor("_BaseColor", new Color(1f, 0.65f, 0.12f));
+            _alertMarkerMat = CreateSafeUnlitMaterial(new Color(1f, 0.65f, 0.12f), false);
             _alertMarker.GetComponent<Renderer>().material = _alertMarkerMat;
             _alertMarker.SetActive(false);
         }
@@ -338,7 +396,10 @@ namespace HarputEscape
             if (!show) return;
 
             bool chase = _state == GuardState.Chase;
-            _alertMarkerMat.SetColor("_BaseColor", chase ? new Color(1f, 0.16f, 0.16f) : new Color(1f, 0.64f, 0.12f));
+            Color col = chase ? new Color(1f, 0.16f, 0.16f) : new Color(1f, 0.64f, 0.12f);
+            if (_alertMarkerMat.HasProperty("_BaseColor")) _alertMarkerMat.SetColor("_BaseColor", col);
+            else _alertMarkerMat.color = col;
+
             float pulse = 0.28f + Mathf.Abs(Mathf.Sin(Time.time * (chase ? 10f : 4.5f))) * (chase ? 0.18f : 0.08f);
             _alertMarker.transform.localScale = Vector3.one * pulse;
             _alertMarker.transform.localPosition = new Vector3(0f, 2.72f + Mathf.Sin(Time.time * 5f) * 0.08f, 0f);

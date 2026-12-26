@@ -6,36 +6,44 @@ namespace HarputEscape
     {
         public Light directionalLight;
         public Camera targetCamera;
-        public Color nightLightColor = new Color(0.28f, 0.36f, 0.58f);
-        public Color dawnLightColor = new Color(1.0f, 0.56f, 0.24f);
-        public Color nightBgColor = new Color(0.05f, 0.07f, 0.14f);
-        public Color dawnBgColor = new Color(0.86f, 0.44f, 0.22f);
-        public float minIntensity = 0.85f;
-        public float maxIntensity = 1.75f;
+        public Color nightLightColor = new Color(0.42f, 0.50f, 0.72f);
+        public Color dawnLightColor = new Color(1.0f, 0.64f, 0.34f);
+        public Color todayLightColor = new Color(0.84f, 0.88f, 0.98f);
+        public Color nightBgColor = new Color(0.08f, 0.11f, 0.20f);
+        public Color dawnBgColor = new Color(0.86f, 0.48f, 0.26f);
+        public Color todayBgColor = new Color(0.18f, 0.25f, 0.40f);
+        public float minIntensity = 1.28f;
+        public float maxIntensity = 2.05f;
         public bool dramaticRampartMode;
 
         private void Update()
         {
             float p = GameManager.Instance != null ? GameManager.Instance.DawnProgress : 0f;
-            float t = dramaticRampartMode ? Mathf.Clamp01(0.25f + p * 0.75f) : p * 0.55f;
+            float t = dramaticRampartMode ? Mathf.Clamp01(0.28f + p * 0.72f) : p * 0.58f;
+            bool today = GameManager.Instance != null && GameManager.Instance.IsEraToday;
 
             if (directionalLight != null)
             {
-                directionalLight.color = Color.Lerp(nightLightColor, dawnLightColor, t);
-                directionalLight.intensity = Mathf.Lerp(minIntensity, maxIntensity, t);
-                directionalLight.transform.rotation = Quaternion.Euler(Mathf.Lerp(26f, 44f, t), Mathf.Lerp(-35f, 18f, t), 0f);
+                Color baseCol = Color.Lerp(nightLightColor, dawnLightColor, t);
+                directionalLight.color = today ? Color.Lerp(baseCol, todayLightColor, 0.55f) : baseCol;
+                directionalLight.intensity = Mathf.Lerp(minIntensity, maxIntensity, t) * (today ? 1.12f : 1f);
+                directionalLight.transform.rotation = Quaternion.Euler(Mathf.Lerp(30f, 46f, t), Mathf.Lerp(-35f, 18f, t), 0f);
             }
 
             if (targetCamera != null)
             {
                 targetCamera.clearFlags = CameraClearFlags.SolidColor;
-                targetCamera.backgroundColor = Color.Lerp(nightBgColor, dawnBgColor, t);
+                Color bg = Color.Lerp(nightBgColor, dawnBgColor, t);
+                targetCamera.backgroundColor = today ? Color.Lerp(bg, todayBgColor, 0.50f) : bg;
             }
 
-            RenderSettings.ambientLight = Color.Lerp(
-                new Color(0.24f, 0.28f, 0.38f),
-                new Color(0.48f, 0.32f, 0.24f),
+            Color amb = Color.Lerp(
+                new Color(0.38f, 0.42f, 0.52f),
+                new Color(0.58f, 0.44f, 0.34f),
                 t);
+            if (today)
+                amb = Color.Lerp(amb, new Color(0.46f, 0.52f, 0.64f), 0.45f);
+            RenderSettings.ambientLight = amb;
         }
     }
 }
