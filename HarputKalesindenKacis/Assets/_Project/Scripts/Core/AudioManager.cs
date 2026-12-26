@@ -11,6 +11,9 @@ namespace HarputEscape
         private AudioSource _sfx;
         private AudioSource _ambience;
         private AudioSource _music;
+        private AudioSource _jingle;
+        private AudioClip[] _jingleClips;
+        private AudioClip _hornClip;
         private AudioClip _keyClip;
         private AudioClip _stoneClip;
         private AudioClip _alertClip;
@@ -47,6 +50,11 @@ namespace HarputEscape
             _music.loop = true;
             _music.playOnAwake = false;
             _music.volume = 0.10f;
+
+            _jingle = gameObject.AddComponent<AudioSource>();
+            _jingle.playOnAwake = false;
+            _jingleClips = new[] { CreateJingle(1), CreateJingle(2), CreateJingle(3) };
+            _hornClip = CreateHorn();
 
             _keyClip = CreateChime(new[] { 587f, 880f, 1175f }, 0.14f);
             _stoneClip = CreateNoiseBurst(0.08f, 1300f);
@@ -95,6 +103,15 @@ namespace HarputEscape
             if (_sfx != null && _stepClip != null)
                 _sfx.PlayOneShot(_stepClip, crouching ? 0.16f : 0.32f);
         }
+        /// <summary>Metallic pocket jingle; more keys ring louder and denser.</summary>
+        public void PlayKeyJingle(int keys)
+        {
+            if (_jingle == null || keys <= 0) return;
+            int i = Mathf.Clamp(keys, 1, _jingleClips.Length) - 1;
+            _jingle.pitch = Random.Range(0.93f, 1.08f);
+            _jingle.PlayOneShot(_jingleClips[i], 0.10f + 0.08f * (i + 1));
+        }
+        public void PlayHorn() => Play(_hornClip);
         public void PlayVictory() => Play(_winClip);
         public void PlayDefeat() => Play(_loseClip);
 
@@ -120,6 +137,50 @@ namespace HarputEscape
                 }
             }
             var clip = AudioClip.Create("chime", total, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private AudioClip CreateJingle(int keys)
+        {
+            int sr = 44100;
+            int total = (int)(sr * 0.26f);
+            float[] data = new float[total];
+            int hits = 2 + keys * 2;
+            for (int h = 0; h < hits; h++)
+            {
+                int start = (int)(sr * Random.Range(0f, 0.12f));
+                float f = Random.Range(3100f, 5600f);
+                float amp = Random.Range(0.12f, 0.24f);
+                for (int i = start; i < total; i++)
+                {
+                    float t = (float)(i - start) / sr;
+                    float env = Mathf.Exp(-t * 34f);
+                    data[i] += (Mathf.Sin(2f * Mathf.PI * f * t) + 0.5f * Mathf.Sin(2f * Mathf.PI * f * 1.51f * t)) * env * amp;
+                }
+            }
+            for (int i = 0; i < total; i++) data[i] = Mathf.Clamp(data[i], -0.9f, 0.9f) * Mathf.Clamp01((total - i) / 400f);
+            var clip = AudioClip.Create("jingle", total, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private AudioClip CreateHorn()
+        {
+            int sr = 22050;
+            float dur = 2.0f;
+            int total = (int)(sr * dur);
+            float[] data = new float[total];
+            for (int i = 0; i < total; i++)
+            {
+                float t = (float)i / sr;
+                float f = t < 0.55f ? 146.8f : 220f;
+                float env = Mathf.Clamp01(t / 0.08f) * Mathf.Clamp01((dur - t) / 0.7f);
+                float v = 0f;
+                for (int k = 1; k <= 5; k++) v += Mathf.Sin(2f * Mathf.PI * f * k * t) / k;
+                data[i] = v * env * 0.34f;
+            }
+            var clip = AudioClip.Create("horn", total, 1, sr, false);
             clip.SetData(data, 0);
             return clip;
         }

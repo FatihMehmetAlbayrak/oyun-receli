@@ -19,30 +19,25 @@ namespace HarputEscape
         {
             if (!All.Contains(this))
                 All.Add(this);
-        }
-
-        private void OnEnable()
-        {
-            if (GameManager.Instance != null)
-                GameManager.Instance.OnEraChanged += ApplyEra;
             ApplyEra();
         }
 
-        private void Start()
+        /// <summary>
+        /// Called by GameManager. These objects switch themselves off, so a static list is used instead of
+        /// event subscriptions, which leaked and hit destroyed objects after a scene change.
+        /// </summary>
+        public static void ApplyAll()
         {
-            if (GameManager.Instance != null)
+            for (int i = All.Count - 1; i >= 0; i--)
             {
-                GameManager.Instance.OnEraChanged -= ApplyEra;
-                GameManager.Instance.OnEraChanged += ApplyEra;
+                if (All[i] == null) All.RemoveAt(i);
+                else All[i].ApplyEra();
             }
-            ApplyEra();
         }
 
         private void OnDestroy()
         {
             All.Remove(this);
-            if (GameManager.Instance != null)
-                GameManager.Instance.OnEraChanged -= ApplyEra;
         }
 
         private void ApplyEra()

@@ -10,7 +10,7 @@ namespace HarputEscape
     {
         [Header("Movement & Heading")]
         public float walkSpeed = 5.4f;
-        public float crouchSpeed = 3.0f;
+        public float crouchSpeed = 2.6f; // Shift: slow, silent walk (keys held still)
         public float turnRateDegrees = 132f; // Smooth A/D turn speed when cursor isn't locked
         public float gravity = -20f;
 
@@ -34,6 +34,10 @@ namespace HarputEscape
         public bool IsHidden { get; private set; }
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
         public Vector3 Position => transform.position;
+
+        // CreatePrimitive() needs these at runtime; the references stop WebGL stripping them
+        private SphereCollider _keepSphereCollider;
+        private CapsuleCollider _keepCapsuleCollider;
 
         private CharacterController _cc;
         private CharacterAnimator _anim;
@@ -239,7 +243,12 @@ namespace HarputEscape
                     if (!IsCrouching)
                     {
                         SpawnStepDust();
-                        GameManager.Instance?.EmitFootstepNoise(transform.position, 4.6f);
+                        var gm = GameManager.Instance;
+                        if (gm != null)
+                        {
+                            AudioManager.Instance?.PlayKeyJingle(gm.KeysCollected);
+                            gm.EmitFootstepNoise(transform.position, gm.FootstepNoiseRadius);
+                        }
                     }
                 }
             }

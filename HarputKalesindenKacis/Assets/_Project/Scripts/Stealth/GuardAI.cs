@@ -13,6 +13,7 @@ namespace HarputEscape
         public float suspicionFillSpeed = 0.56f;
         public float suspicionDrainSpeed = 0.45f;
         public bool stationaryLookout;
+        public float hearingMultiplier = 1f; // >1 on Surlar and Kale Bahçesi: these guards hear jingling keys from farther away
 
         private enum GuardState { Patrol, Investigate, Chase }
         private GuardState _state = GuardState.Patrol;
@@ -74,14 +75,30 @@ namespace HarputEscape
 
         private void OnFootstepHeard(Vector3 pos, float radius)
         {
-            if (_state != GuardState.Patrol) return;
-            if (Vector3.Distance(FlatPos(transform.position), FlatPos(pos)) <= radius)
+            if (_state == GuardState.Chase || IsPlayerSafeFromSight()) return;
+
+            // Stone muffles sound: a wall in between shortens the hearing range
+            float range = radius * hearingMultiplier;
+            if (IsWallBetween(pos)) range *= 0.6f;
+
+            if (Vector3.Distance(FlatPos(transform.position), FlatPos(pos)) <= range)
             {
+                // Noise alone makes a guard suspicious but never starts a chase
+                if (_suspicion < 0.40f) _suspicion = Mathf.Min(0.40f, _suspicion + 0.07f * hearingMultiplier);
                 _state = GuardState.Investigate;
                 _investigateTarget = new Vector3(pos.x, transform.position.y, pos.z);
                 _investigateMoveTimer = 2.8f;
                 _investigateLookTimer = 1.6f;
             }
+        }
+
+        private bool IsWallBetween(Vector3 noisePos)
+        {
+            Vector3 a = transform.position + Vector3.up * 1.4f;
+            Vector3 b = new Vector3(noisePos.x, a.y, noisePos.z);
+            return Physics.Linecast(a, b, out RaycastHit hit) &&
+                   !hit.transform.IsChildOf(transform) &&
+                   (_player == null || !hit.transform.IsChildOf(_player.transform));
         }
 
         private void Update()

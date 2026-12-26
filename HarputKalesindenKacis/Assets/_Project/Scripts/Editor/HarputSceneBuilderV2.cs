@@ -396,7 +396,7 @@ namespace HarputEscape.EditorTools
 
         private static GameObject MakePlayer(Vector3 pos, bool sunlightMechanic)
         {
-            var root = new GameObject("Player_CiraciGakko");
+            var root = new GameObject("Player_Kacak");
             root.transform.position = pos;
 
             var cc = root.AddComponent<CharacterController>();
@@ -419,7 +419,7 @@ namespace HarputEscape.EditorTools
             return root;
         }
 
-        private static void MakeGuard(string name, Vector3 pos, Vector3[] waypoints, float speed, float viewDist, bool lookout = false, float yaw = 0f)
+        private static void MakeGuard(string name, Vector3 pos, Vector3[] waypoints, float speed, float viewDist, bool lookout = false, float yaw = 0f, float hearing = 1f)
         {
             var root = new GameObject(name);
             root.transform.position = pos;
@@ -439,6 +439,15 @@ namespace HarputEscape.EditorTools
             ai.patrolSpeed = speed;
             ai.viewDistance = viewDist;
             ai.stationaryLookout = lookout;
+            ai.hearingMultiplier = hearing;
+            if (hearing > 1f)
+            {
+                // Surlar & Kale Bahçesi: more attentive guards
+                ai.viewAngle = 68f;
+                ai.suspicionFillSpeed = 0.64f;
+                ai.suspicionDrainSpeed = 0.36f;
+                ai.chaseSpeed = 4.3f;
+            }
         }
 
         private static void MakeBelekGaziSilhouette(Vector3 pos, float yaw, Transform parent)
@@ -642,6 +651,194 @@ namespace HarputEscape.EditorTools
             RenderSettings.fogColor = dramaticRampart ? new Color(0.28f, 0.22f, 0.26f) : new Color(0.10f, 0.13f, 0.22f);
         }
 
+        // ==================== Garden props ====================
+        private static Material GrassMat()
+        {
+            return Mat("GardenGrass", new Color(0.21f, 0.34f, 0.15f), null, 0.04f);
+        }
+
+        private static void Hedge(string name, float x0, float x1, float z, Transform parent)
+        {
+            // 1.35 m: hides a standing player from guards' eye line, but does not muffle the keys
+            Box(name, new Vector3((x0 + x1) * 0.5f, 0.675f, z), new Vector3(x1 - x0, 1.35f, 1.1f),
+                Mat("GardenHedge", new Color(0.16f, 0.34f, 0.15f), null, 0.05f), parent);
+        }
+
+        private static void MakeTree(Vector3 pos, float s, Transform parent)
+        {
+            var root = new GameObject("Tree");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            Cyl("Trunk", pos + Vector3.up * (1.3f * s), new Vector3(0.42f * s, 1.3f * s, 0.42f * s), Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f)), root.transform);
+            var leaf = Mat("GardenLeaf", new Color(0.20f, 0.40f, 0.18f), null, 0.05f);
+            Vector3[] o = { new Vector3(0f, 3.1f, 0f), new Vector3(0.75f, 2.7f, 0.3f), new Vector3(-0.7f, 2.8f, -0.25f), new Vector3(0.1f, 3.8f, 0.1f) };
+            float[] r = { 2.1f, 1.5f, 1.6f, 1.4f };
+            for (int i = 0; i < o.Length; i++)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                g.name = "Leaves";
+                Object.DestroyImmediate(g.GetComponent<Collider>());
+                g.transform.SetParent(root.transform, false);
+                g.transform.position = pos + o[i] * s;
+                g.transform.localScale = Vector3.one * (r[i] * s);
+                g.GetComponent<Renderer>().sharedMaterial = leaf;
+            }
+        }
+
+        private static void MakeRoseBed(Vector3 pos, Transform parent)
+        {
+            Box("RoseBed", pos + Vector3.up * 0.12f, new Vector3(2.6f, 0.24f, 1.1f), Mat("GardenHedge", new Color(0.16f, 0.34f, 0.15f), null, 0.05f), parent);
+            var rose = Mat("GardenRose", new Color(0.78f, 0.14f, 0.22f), new Color(0.22f, 0.02f, 0.05f), 0.2f);
+            for (int i = 0; i < 7; i++)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                g.name = "Rose";
+                Object.DestroyImmediate(g.GetComponent<Collider>());
+                g.transform.SetParent(parent, false);
+                g.transform.position = pos + new Vector3(-1.1f + i * 0.37f, 0.36f, (i % 2 == 0 ? 0.22f : -0.22f));
+                g.transform.localScale = Vector3.one * 0.22f;
+                g.GetComponent<Renderer>().sharedMaterial = rose;
+            }
+        }
+
+        // ==================== SCENE 04: Kale Bahçesi ====================
+        private static void BuildGarden()
+        {
+            var s4 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            SetupLighting(true);
+            var w = new GameObject("World").transform;
+            var sut = Mat("SutKalesiLimestone", new Color(0.88f, 0.84f, 0.74f));
+            var dark = Mat("DungeonWall", new Color(0.52f, 0.54f, 0.60f));
+            var path = Mat("CourtyardFloor", new Color(0.56f, 0.51f, 0.44f));
+            var water = Mat("CisternWater", new Color(0.10f, 0.28f, 0.38f));
+
+            Box("Lawn", new Vector3(0f, -0.5f, 14f), new Vector3(30f, 1f, 46f), GrassMat(), w);
+            void Path(string n, Vector3 p, Vector3 s) => Object.DestroyImmediate(Box(n, p, s, path, w).GetComponent<Collider>());
+            Path("Path_S", new Vector3(-1f, 0.01f, -1f), new Vector3(3.0f, 0.03f, 14f));
+            Path("Path_Ring", new Vector3(0f, 0.012f, 18f), new Vector3(11f, 0.03f, 10f));
+            Path("Path_N", new Vector3(0f, 0.01f, 31f), new Vector3(3.0f, 0.03f, 8f));
+
+            StoneWall("Wall_S", new Vector3(0f, 2.2f, -8f), new Vector3(30f, 4.4f, 1.4f), sut, dark, w);
+            StoneWall("Wall_N", new Vector3(0f, 2.2f, 36f), new Vector3(30f, 4.4f, 1.4f), sut, dark, w);
+            StoneWall("Wall_W", new Vector3(-15f, 2.2f, 14f), new Vector3(1.4f, 4.4f, 45f), sut, dark, w);
+            StoneWall("Wall_E", new Vector3(15f, 2.2f, 14f), new Vector3(1.4f, 4.4f, 45f), sut, dark, w);
+            MakeCrenellations(new Vector3(-13.5f, 4.8f, 36f), new Vector3(13.5f, 4.8f, 36f), 4.8f, 9, sut, w);
+
+            // Hedge maze with offset gaps, so the direct line to the gate is never open
+            Hedge("Hedge_A_L", -14.3f, -3f, 3f, w);
+            Hedge("Hedge_A_R", 1f, 14.3f, 3f, w);
+            Hedge("Hedge_B", -9f, 9f, 11f, w);
+            Hedge("Hedge_C_L", -14.3f, -6.4f, 25f, w);
+            Hedge("Hedge_C_M", -2.4f, 7.6f, 25f, w);
+            MakeEraSwitchWall("BahceEraGecidi", new Vector3(9.4f, 1.6f, 25f), new Vector3(3.6f, 3.2f, 1.2f), dark, path, w);
+            Hedge("Hedge_C_R", 11.2f, 14.3f, 25f, w);
+
+            // Fountain
+            Cyl("Fountain_Basin", new Vector3(0f, 0.35f, 18f), new Vector3(4.2f, 0.35f, 4.2f), sut, w);
+            var fw = Cyl("Fountain_Water", new Vector3(0f, 0.71f, 18f), new Vector3(3.7f, 0.02f, 3.7f), water, w, default, true);
+            fw.AddComponent<WaterScroller>();
+            Cyl("Fountain_Column", new Vector3(0f, 1.1f, 18f), new Vector3(0.6f, 0.8f, 0.6f), sut, w);
+            Cyl("Fountain_Bowl", new Vector3(0f, 1.9f, 18f), new Vector3(1.6f, 0.10f, 1.6f), sut, w, default, true);
+
+            MakeTree(new Vector3(-11.5f, 0f, 16f), 1.15f, w);
+            MakeTree(new Vector3(11.5f, 0f, 20.5f), 1.25f, w);
+            MakeTree(new Vector3(-12f, 0f, 32.5f), 1.05f, w);
+            MakeTree(new Vector3(12f, 0f, 32.5f), 1.15f, w);
+            MakeTree(new Vector3(-8f, 0f, -3.5f), 1.1f, w);
+            MakeTree(new Vector3(8.5f, 0f, -3f), 1.2f, w);
+            MakeRoseBed(new Vector3(-6f, 0f, 1.4f), w);
+            MakeRoseBed(new Vector3(6f, 0f, 1.4f), w);
+            MakeRoseBed(new Vector3(-7f, 0f, 33.6f), w);
+            MakeRoseBed(new Vector3(7f, 0f, 33.6f), w);
+
+            MakeBarrelCluster(new Vector3(-12.6f, 0f, 21f), w, true, "Bahçıvan Sepetlerine Saklan");
+            MakeBarrelCluster(new Vector3(12.4f, 0f, 14.5f), w, true, "Gül Çuvallarına Saklan");
+            MakeLoreTablet("BahceNotu", new Vector3(4.4f, 0f, -4.6f), "[E] Bahçıvanın Notunu Oku",
+                "\"Muhafızlar burada kulak kesilir. Üç anahtarla koşan, bahçe kapısını göremez.\"", w);
+            MakeBanner(new Vector3(-4.5f, 0f, 34.9f), w, 0f);
+            MakeBanner(new Vector3(4.5f, 0f, 34.9f), w, 0f);
+
+            MakeTorch(new Vector3(-13.9f, 2.5f, 7f), w, true);
+            MakeTorch(new Vector3(13.9f, 2.5f, 7f), w, true);
+            MakeTorch(new Vector3(-2.8f, 2.7f, 34.8f), w, true);
+            MakeTorch(new Vector3(2.8f, 2.7f, 34.8f), w, true);
+            MakeEgriMinare(new Vector3(27f, -0.5f, 44f), 1.05f, w, false);
+
+            MakePlayer(new Vector3(0f, 0.1f, -5.2f), false);
+            MakeGuard("Guard_Bahce_1", new Vector3(-10f, 0f, 7f), new[] { new Vector3(-11f, 0f, 7f), new Vector3(11f, 0f, 7f) }, 2.5f, 7.6f, false, 0f, 1.35f);
+            MakeGuard("Guard_Bahce_2", new Vector3(5f, 0f, 22f), new[] { new Vector3(5f, 0f, 22.2f), new Vector3(-5f, 0f, 22.2f), new Vector3(-5f, 0f, 14f), new Vector3(5f, 0f, 14f) }, 2.6f, 7.6f, false, 0f, 1.35f);
+            MakeGuard("Guard_Bahce_3", new Vector3(8f, 0f, 29f), new[] { new Vector3(10f, 0f, 29f), new Vector3(-9f, 0f, 29f) }, 2.5f, 7.4f, false, 180f, 1.35f);
+
+            MakeDoor("Door_BahceKapisi", new Vector3(0f, 0f, 35.1f), 3, "Bahçe Kapısı kilitli! Üç anahtar da gerekli.", w);
+            EditorSceneManager.SaveScene(s4, "Assets/_Project/Scenes/04_KaleBahcesi.unity");
+        }
+
+        // ==================== SCENE 05: Final cinematic ====================
+        private static void BuildFinale()
+        {
+            var s5 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            SetupLighting(true);
+            var dawn = Object.FindAnyObjectByType<DawnLighting>();
+            dawn.fixedProgress = 0.62f;
+            var w = new GameObject("World").transform;
+            var sut = Mat("SutKalesiLimestone", new Color(0.88f, 0.84f, 0.74f));
+            var dark = Mat("DungeonWall", new Color(0.52f, 0.54f, 0.60f));
+            var path = Mat("CourtyardFloor", new Color(0.56f, 0.51f, 0.44f));
+
+            Box("Slope", new Vector3(0f, -4f, 8f), new Vector3(60f, 8f, 32f), GrassMat(), w);
+            Object.DestroyImmediate(Box("Road", new Vector3(0f, 0.01f, 10f), new Vector3(4.2f, 0.03f, 24f), path, w).GetComponent<Collider>());
+            Box("Valley", new Vector3(0f, -12f, 60f), new Vector3(160f, 6f, 90f), path, w);
+            Box("Ridge_Far", new Vector3(-18f, -5f, 92f), new Vector3(90f, 16f, 20f), dark, w, new Vector3(0f, 8f, 0f));
+            StoneWall("Wall_L", new Vector3(-13.4f, 2.8f, 0f), new Vector3(22f, 5.6f, 1.8f), sut, dark, w);
+            StoneWall("Wall_R", new Vector3(13.4f, 2.8f, 0f), new Vector3(22f, 5.6f, 1.8f), sut, dark, w);
+            MakeArch(new Vector3(0f, 2.3f, 0f), 4.6f, 4.6f, sut, w);
+            Box("GateInterior", new Vector3(0f, 2.4f, -5.2f), new Vector3(9f, 4.8f, 0.5f), dark, w);
+            MakeCrenellations(new Vector3(-22f, 6.0f, 0f), new Vector3(-4f, 6.0f, 0f), 6.0f, 8, sut, w);
+            MakeCrenellations(new Vector3(4f, 6.0f, 0f), new Vector3(22f, 6.0f, 0f), 6.0f, 8, sut, w);
+            Box("Tower_L", new Vector3(-6.6f, 4.2f, -1.4f), new Vector3(4.4f, 8.4f, 4.4f), sut, w);
+            Box("Tower_R", new Vector3(6.6f, 4.2f, -1.4f), new Vector3(4.4f, 8.4f, 4.4f), sut, w);
+            MakeBanner(new Vector3(-3.6f, 0f, 1.6f), w, 180f);
+            MakeBanner(new Vector3(3.6f, 0f, 1.6f), w, 180f);
+            MakeTorch(new Vector3(-2.7f, 2.7f, 1.3f), w, true);
+            MakeTorch(new Vector3(2.7f, 2.7f, 1.3f), w, true);
+            MakeTree(new Vector3(-10.5f, 0f, 10f), 1.2f, w);
+            MakeTree(new Vector3(11.5f, 0f, 13f), 1.3f, w);
+            MakeEgriMinare(new Vector3(17f, 0f, -9f), 1.1f, w, false);
+
+            CharacterAnimator Actor(string name, Vector3 pos, bool commander)
+            {
+                var root = new GameObject(name);
+                root.transform.position = pos;
+                return HumanoidRigBuilder.BuildGuard(root.transform,
+                    commander ? Mat("BelekArmor", new Color(0.22f, 0.16f, 0.15f), null, 0.55f, 0.65f) : Mat("GuardArmor", new Color(0.42f, 0.22f, 0.20f), null, 0.42f, 0.45f),
+                    Mat("BannerRed", new Color(0.64f, 0.16f, 0.14f)), Mat("Bronze", new Color(0.78f, 0.58f, 0.24f), null, 0.68f, 0.78f),
+                    Mat("SkinTone", new Color(0.82f, 0.65f, 0.52f)), Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f)),
+                    Mat("FlameGlow", new Color(1f, 0.68f, 0.18f), new Color(2.4f, 1.1f, 0.16f)), commander);
+            }
+
+            var heroGo = MakePlayer(new Vector3(0f, 0f, 1.5f), false);
+            heroGo.name = "Kacak_Sinematik";
+            Object.DestroyImmediate(heroGo.GetComponent<PlayerController>());
+            Object.DestroyImmediate(heroGo.GetComponent<ShadowExposure>());
+            Object.DestroyImmediate(heroGo.GetComponent<CharacterController>());
+
+            var dir = new GameObject("CinematicDirector").AddComponent<CinematicDirector>();
+            dir.cam = Camera.main;
+            dir.hero = heroGo.GetComponent<CharacterAnimator>();
+            dir.belek = Actor("BelekGazi", new Vector3(0f, 0f, -4.2f), true);
+            dir.guardMarks = new[]
+            {
+                new Vector3(-4.8f, 0f, 15.5f), new Vector3(4.8f, 0f, 15.5f),
+                new Vector3(-3.6f, 0f, 12.0f), new Vector3(3.6f, 0f, 12.0f),
+                new Vector3(-2.6f, 0f, 8.6f), new Vector3(2.6f, 0f, 8.6f),
+            };
+            dir.guards = new CharacterAnimator[dir.guardMarks.Length];
+            for (int i = 0; i < dir.guards.Length; i++)
+                dir.guards[i] = Actor($"Muhafiz_{i + 1}", new Vector3(i % 2 == 0 ? -1.1f : 1.1f, 0f, -2.0f - (i / 2) * 0.9f), false);
+
+            EditorSceneManager.SaveScene(s5, "Assets/_Project/Scenes/05_Final.unity");
+        }
+
         public static void BuildAll()
         {
             _lit = Shader.Find("Universal Render Pipeline/Lit");
@@ -710,7 +907,7 @@ namespace HarputEscape.EditorTools
             prisoner.transform.position = new Vector3(5.2f, 0f, -4.4f);
             HumanoidRigBuilder.BuildSittingPrisoner(prisoner.transform, hay, skin, woodDark, woodDark);
             MakeLoreTablet("UstaHint", new Vector3(3.1f, 0f, -3.2f), "[E] Yaşlı Usta'yı Dinle",
-                "Yaşlı Usta: \"Eğri Minare kaza eseri eğilmedi — dev bir güneş saatidir! 3 pirinç dişliyi topla; gölge Kayıp Kapı'dan çekilmeden kaç!\"", w1);
+                "Yaşlı Usta: \"Eğri Minare kaza eseri eğilmedi — dev bir güneş saatidir! 3 anahtarı topla; gölge Kayıp Kapı'dan çekilmeden kaç!\"", w1);
 
             // Limestone Süt Kalesi pillars & arches
             StoneWall("Pillar_Sut_1", new Vector3(-6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, dungeonWall, w1, false);
@@ -719,7 +916,7 @@ namespace HarputEscape.EditorTools
             StoneWall("Pillar_Sut_4", new Vector3(6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, dungeonWall, w1, false);
             MakeArch(new Vector3(0f, 1.8f, 12.2f), 5.8f, 3.6f, sutStone, w1);
             MakeLoreTablet("SutKalesiTablet", new Vector3(-6.2f, 0f, 4.9f), "[E] Güneş Saati Yazıtını Oku",
-                "\"Yüz yılda bir bu şafakta, Eğri Minare'nin gölgesi Kayıp Kapı'yı açar. Süt Kalesi'nin 1. dişlisi sarnıcın kuzeybatısındadır.\"", w1);
+                "\"Yüz yılda bir bu şafakta, Eğri Minare'nin gölgesi Kayıp Kapı'yı açar. Süt Kalesi'nin 1. anahtarı sarnıcın kuzeybatısındadır.\"", w1);
 
             // Era-shift flank wall (sağlam duvar <-> yıkık harabe geçit)
             MakeEraSwitchWall("ZindanEraShortcut", new Vector3(10.1f, 1.8f, 16.5f), new Vector3(6.6f, 3.6f, 1.0f), sutStone, dungeonFloor, w1);
@@ -730,7 +927,7 @@ namespace HarputEscape.EditorTools
 
             MakeBarrelCluster(new Vector3(-10.2f, 0f, 9.5f), w1, true, "Fıçılara Saklan");
             MakeBarrelCluster(new Vector3(10.0f, 0f, 12.0f), w1, true, "Çuvallara Saklan");
-            Box("Crate_1", new Vector3(-1.8f, 0.85f, 21.0f), new Vector3(2.0f, 1.7f, 1.8f), crateWood, w1);
+            Box("Crate_1", new Vector3(-1.8f, 0.85f, 19.6f), new Vector3(2.0f, 1.7f, 1.8f), crateWood, w1);
 
             MakeTorch(new Vector3(-2.6f, 2.4f, -2.2f), w1, true);
             MakeTorch(new Vector3(7.6f, 2.4f, -2.2f), w1, false);
@@ -740,14 +937,14 @@ namespace HarputEscape.EditorTools
 
             MakePlayer(new Vector3(0f, 0.1f, -5.6f), false);
             MakeGuard("Guard_Zindan_1", new Vector3(-8f, 0f, 9f), new[] {
-                new Vector3(-9f, 0f, 11f), new Vector3(9f, 0f, 11f), new Vector3(9f, 0f, 3.5f), new Vector3(-9f, 0f, 3.5f)
+                new Vector3(-8.4f, 0f, 10.8f), new Vector3(8.4f, 0f, 10.8f), new Vector3(8.4f, 0f, 3.5f), new Vector3(-8.4f, 0f, 3.5f)
             }, 2.4f, 6.8f);
             MakeGuard("Guard_Zindan_2", new Vector3(9f, 0f, 22f), new[] {
-                new Vector3(9f, 0f, 22f), new Vector3(-9f, 0f, 22f), new Vector3(-9f, 0f, 16.5f), new Vector3(9f, 0f, 16.5f)
+                new Vector3(9f, 0f, 22f), new Vector3(-9f, 0f, 22f), new Vector3(-9f, 0f, 15f), new Vector3(9f, 0f, 15f), new Vector3(-9f, 0f, 15f), new Vector3(-9f, 0f, 22f)
             }, 2.6f, 7.0f);
 
             MakeKey(new Vector3(-9.2f, 1.0f, 24.5f), 1);
-            MakeDoor("Door_To_KaleIci", new Vector3(0f, 0f, 28.2f), 1, "1. Pirinç Dişli'yi bulmadan İç Kale kapısı açılmaz!", w1);
+            MakeDoor("Door_To_KaleIci", new Vector3(0f, 0f, 28.2f), 1, "1. Anahtar'ı bulmadan İç Kale kapısı açılmaz!", w1);
             EditorSceneManager.SaveScene(s1, "Assets/_Project/Scenes/01_Zindan.unity");
 
             // ==================== SCENE 02: Kale İçi ====================
@@ -766,11 +963,14 @@ namespace HarputEscape.EditorTools
             Box("Ambar_2", new Vector3(7.5f, 1.3f, 4.0f), new Vector3(4.8f, 2.6f, 2.6f), crateWood, w2);
 
             // Middle courtyard wall with Era-shift center shortcut!
-            StoneWall("InnerWall_L", new Vector3(-3.8f, 1.8f, 12.0f), new Vector3(3.4f, 3.6f, 1.6f), sutStone, dungeonWall, w2, false);
+            // Spans the yard: open the blue-cracked arch with [F], or take the long guarded way round the west end
+            StoneWall("InnerWall_L", new Vector3(-7.0f, 1.8f, 12.0f), new Vector3(9.8f, 3.6f, 1.6f), sutStone, dungeonWall, w2, false);
             MakeEraSwitchWall("AvluEraArch", new Vector3(0f, 1.8f, 12.0f), new Vector3(4.2f, 3.6f, 1.5f), sutStone, courtFloor, w2);
-            StoneWall("InnerWall_R", new Vector3(3.8f, 1.8f, 12.0f), new Vector3(3.4f, 3.6f, 1.6f), sutStone, dungeonWall, w2, false);
+            StoneWall("InnerWall_R", new Vector3(8.7f, 1.8f, 12.0f), new Vector3(13.2f, 3.6f, 1.6f), sutStone, dungeonWall, w2, false);
+            MakeLoreTablet("ZamanTasi", new Vector3(3.4f, 0f, 10.8f), "[E] Çatlak Duvarı İncele",
+                "Duvardaki mavi çatlak titreşiyor... [F] ile Zaman Çırası'nı yak, duvarın bugünkü yıkığından geç!", w2);
 
-            var well = Box("CourtyardCistern", new Vector3(9.0f, 0.05f, 13.5f), new Vector3(4.5f, 0.10f, 4.5f), water, w2);
+            var well = Box("CourtyardCistern", new Vector3(5.6f, 0.05f, 18.8f), new Vector3(4.5f, 0.10f, 4.5f), water, w2);
             well.AddComponent<WaterScroller>();
             Object.DestroyImmediate(well.GetComponent<Collider>());
 
@@ -783,7 +983,7 @@ namespace HarputEscape.EditorTools
             innerGate.transform.SetParent(w2, false);
             MakeIronBars(new Vector3(0f, 0f, 26.8f), 4.8f, 3.4f, innerGate.transform, "InnerBars");
             MakeLever("CourtyardLever", new Vector3(-12.2f, 0f, 16.5f), innerGate, "[E] Saat Kulesi Şalterini İndir",
-                "Güneş saati dişlisi dönmeye başladı! Meteris parmaklığı açıldı — 2. dişliyi al.", w2);
+                "Saat kulesinin çarkları döndü! Meteris parmaklığı açıldı — 2. anahtarı al.", w2);
 
             // Milk-mortar crack bypass on East GateWall as Harput alternative
             MakeMilkPassage("MilkCrack_Avlu", new Vector3(8.5f, 0f, 26.8f), new Vector3(8.5f, 0.1f, 24.8f), new Vector3(8.5f, 0.1f, 28.6f), w2);
@@ -801,12 +1001,12 @@ namespace HarputEscape.EditorTools
             MakeTorch(new Vector3(0f, 2.8f, 30.6f), w2, true);
 
             MakePlayer(new Vector3(0f, 0.1f, -5.0f), false);
-            MakeGuard("Guard_Avlu_1", new Vector3(-10f, 0f, 8.2f), new[] { new Vector3(-11f, 0f, 8.2f), new Vector3(11f, 0f, 8.2f) }, 2.7f, 7.6f);
+            MakeGuard("Guard_Avlu_1", new Vector3(-10f, 0f, 8.2f), new[] { new Vector3(-10.4f, 0f, 8.6f), new Vector3(10.4f, 0f, 8.6f) }, 2.7f, 7.6f);
             MakeGuard("Guard_Avlu_2", new Vector3(9f, 0f, 20f), new[] { new Vector3(11f, 0f, 22f), new Vector3(-10f, 0f, 22f), new Vector3(-10f, 0f, 15.5f), new Vector3(11f, 0f, 15.5f) }, 2.9f, 7.5f);
             MakeGuard("Guard_Avlu_Lookout", new Vector3(0f, 0f, 29.2f), new[] { new Vector3(0f, 0f, 29.2f) }, 0f, 7.8f, true, 180f);
 
             MakeKey(new Vector3(12.2f, 1.0f, 24.5f), 2);
-            MakeDoor("Door_Meteris", new Vector3(0f, 0f, 31.1f), 2, "Meteris Kapısı kilitli! 2. Pirinç Dişli'yi bul.", w2);
+            MakeDoor("Door_Meteris", new Vector3(0f, 0f, 31.1f), 2, "Meteris Kapısı kilitli! 2. Anahtar'ı bul.", w2);
             EditorSceneManager.SaveScene(s2, "Assets/_Project/Scenes/02_KaleIci.unity");
 
             // ==================== SCENE 03: Surlar ====================
@@ -821,7 +1021,7 @@ namespace HarputEscape.EditorTools
 
             StoneWall("Parapet_W", new Vector3(-9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, dungeonWall, w3);
             StoneWall("Parapet_E", new Vector3(9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, dungeonWall, w3);
-            StoneWall("Parapet_S", new Vector3(0f, 1.1f, -8f), new Vector3(18f, 2.2f, 1.3f), sutStone, dungeonWall, w3, false);
+            StoneWall("Parapet_S", new Vector3(0f, 2.2f, -8f), new Vector3(18f, 4.4f, 1.3f), sutStone, dungeonWall, w3, false);
             StoneWall("Parapet_N", new Vector3(0f, 1.6f, 36f), new Vector3(18f, 3.2f, 1.3f), sutStone, dungeonWall, w3, false);
             MakeCrenellations(new Vector3(-9f, 2.65f, -6f), new Vector3(-9f, 2.65f, 34f), 2.65f, 12, sutStone, w3);
             MakeCrenellations(new Vector3(9f, 2.65f, -6f), new Vector3(9f, 2.65f, 34f), 2.65f, 12, sutStone, w3);
@@ -854,8 +1054,8 @@ namespace HarputEscape.EditorTools
             beamMat.renderQueue = 3000;
             beamMat.SetColor("_BaseColor", new Color(0.10f, 0.14f, 0.28f, 0.42f));
             AssetDatabase.CreateAsset(beamMat, "Assets/_Project/Materials/SundialShadowBeam.mat");
-            var beamQuad = Box("ShadowStrip", new Vector3(-16f, 0f, 0f), new Vector3(34f, 0.04f, 2.8f), beamMat, beamPivot.transform, default, 0f);
-            beamQuad.transform.localPosition = new Vector3(-17f, 0f, 0f);
+            var beamQuad = Box("ShadowStrip", new Vector3(-24f, 0f, 0f), new Vector3(18.5f, 0.04f, 2.8f), beamMat, beamPivot.transform, default, 0f);
+            beamQuad.transform.localPosition = new Vector3(-25.2f, 0f, 0f);
             Object.DestroyImmediate(beamQuad.GetComponent<Collider>());
             var beamComp = beamPivot.AddComponent<SundialShadowBeam>();
             beamComp.beamRenderer = beamQuad.GetComponent<Renderer>();
@@ -870,16 +1070,19 @@ namespace HarputEscape.EditorTools
 
             // Sundial secret inscription near the Lost Gate
             MakeLoreTablet("FiratRaftHint", new Vector3(-6.2f, 0f, 33.2f), "[E] Kayıp Kapı Sırrını Oku",
-                "\"Eğri Minare'nin gölgesi tam bu şafakta kilide düşer. 3 pirinç dişliyle geç — yoksa yüz yıl daha kapanır!\"", w3);
+                "\"Eğri Minare'nin gölgesi tam bu şafakta kilide düşer. 3 anahtarla geç — yoksa yüz yıl daha kapanır!\"", w3);
 
             MakePlayer(new Vector3(0f, 0.1f, -5.0f), true);
-            MakeGuard("Guard_Sur_1", new Vector3(0f, 0f, 4.5f), new[] { new Vector3(-6.2f, 0f, 4.5f), new Vector3(6.2f, 0f, 4.5f) }, 3.0f, 8.0f);
-            MakeGuard("Guard_Sur_2", new Vector3(-5f, 0f, 13.5f), new[] { new Vector3(-6f, 0f, 13.5f), new Vector3(6f, 0f, 13.5f) }, 3.1f, 8.2f);
-            MakeGuard("Guard_Sur_3", new Vector3(-5f, 0f, 28f), new[] { new Vector3(-6f, 0f, 29f), new Vector3(2f, 0f, 29f), new Vector3(2f, 0f, 21.5f), new Vector3(-6f, 0f, 21.5f) }, 3.2f, 8.2f);
+            MakeGuard("Guard_Sur_1", new Vector3(0f, 0f, 4.5f), new[] { new Vector3(-6.2f, 0f, 4.5f), new Vector3(6.2f, 0f, 4.5f) }, 3.0f, 8.0f, false, 0f, 1.35f);
+            MakeGuard("Guard_Sur_2", new Vector3(-5f, 0f, 13.5f), new[] { new Vector3(-6f, 0f, 13.5f), new Vector3(6f, 0f, 13.5f) }, 3.1f, 8.2f, false, 0f, 1.35f);
+            MakeGuard("Guard_Sur_3", new Vector3(-5f, 0f, 28f), new[] { new Vector3(-6f, 0f, 29f), new Vector3(1.4f, 0f, 29f), new Vector3(1.4f, 0f, 21.5f), new Vector3(-6f, 0f, 21.5f) }, 3.2f, 8.2f, false, 0f, 1.35f);
 
             MakeKey(new Vector3(-6.2f, 1.0f, 25.0f), 3);
-            MakeDoor("ExitGate_Harput", new Vector3(0f, 0f, 35.1f), 3, "Kayıp Kapı kilitli! 3. Pirinç Dişli'yi al.", w3);
+            MakeDoor("ExitGate_Harput", new Vector3(0f, 0f, 35.1f), 3, "Kayıp Kapı kilitli! 3. Anahtar'ı al.", w3);
             EditorSceneManager.SaveScene(s3, "Assets/_Project/Scenes/03_Surlar.unity");
+
+            BuildGarden();
+            BuildFinale();
 
             EditorBuildSettings.scenes = new[]
             {
@@ -887,6 +1090,8 @@ namespace HarputEscape.EditorTools
                 new EditorBuildSettingsScene("Assets/_Project/Scenes/01_Zindan.unity", true),
                 new EditorBuildSettingsScene("Assets/_Project/Scenes/02_KaleIci.unity", true),
                 new EditorBuildSettingsScene("Assets/_Project/Scenes/03_Surlar.unity", true),
+                new EditorBuildSettingsScene("Assets/_Project/Scenes/04_KaleBahcesi.unity", true),
+                new EditorBuildSettingsScene("Assets/_Project/Scenes/05_Final.unity", true),
             };
 
             EditorSceneManager.OpenScene("Assets/_Project/Scenes/00_MainMenu.unity");

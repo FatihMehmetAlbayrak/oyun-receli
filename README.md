@@ -1,8 +1,8 @@
 # Eğri Minare'nin Gölgesi — Harput Kalesi'nden Kaçış
 
-> **Harput (Süt Kalesi) · Dev Güneş Saati** — Tarayıcıda oynanan, 3 bölümlü ve yaklaşık 5 dakikalık 3D gizlilik/kaçış oyunu.
+> **Harput (Süt Kalesi) · Dev Güneş Saati** — Tarayıcıda oynanan, 3 anahtarlı, 4 oynanabilir bölüm ve sinematik finalden oluşan, yaklaşık 5 dakikalık 3D gizlilik/kaçış oyunu.
 
-Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce kurulmuş dev bir güneş saatidir. Yüz yılda bir gelen tek şafakta minarenin gölgesi surlardaki **Kayıp Kapı**'nın kilidine düşer. Zindanda uyanan kaçak olarak 3 pirinç güneş saati dişlisini (3 anahtarı) topla ve gölge kapıdan çekilmeden Süt Kalesi'nden kaç!
+Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce kurulmuş dev bir güneş saatidir. Yüz yılda bir gelen tek şafakta minarenin gölgesi surlardaki **Kayıp Kapı**'nın kilidine düşer. Zindanda uyanan kaçak olarak 3 anahtarı topla ve gölge kapıdan çekilmeden Süt Kalesi'nden kaç!
 
 ---
 
@@ -11,11 +11,13 @@ Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce k
 | Sahne | Bölüm | Amaç |
 | :--- | :--- | :--- |
 | `00_MainMenu` | **Başlangıç** | Hikâye özeti, kontroller ve oyunu başlatma |
-| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç (ya da süt harçlı çatlaktan sız), **Yaşlı Usta**'yı dinle ve **1. Pirinç Dişli**'yi bul |
-| `02_KaleIci` | **2. Kale İçi** | Saat Kulesi şalterini indir, fıçılarda saklan, `[F]` zaman geçitlerini kullan ve Meteris Kapısı için **2. Pirinç Dişli**'yi al |
-| `03_Surlar` | **3. Surlar** | Dev **Eğri Minare** gölgesi (`SundialShadowBeam`) Kayıp Kapı'dan çekilmeden **3. Pirinç Dişli**'yi al ve kaç |
+| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç (ya da süt harçlı çatlaktan sız), **Yaşlı Usta**'yı dinle ve **1. Anahtar**'ı bul |
+| `02_KaleIci` | **2. Kale İçi** | Saat Kulesi şalterini indir, fıçılarda saklan, `[F]` zaman geçitlerini kullan ve Meteris Kapısı için **2. Anahtar**'ı al |
+| `03_Surlar` | **3. Surlar** | Dev **Eğri Minare** gölgesi (`SundialShadowBeam`) Kayıp Kapı'dan çekilmeden **3. Anahtar**'ı al. Muhafızlar burada sese daha duyarlı |
+| `04_KaleBahcesi` | **4. Kale Bahçesi** | Üç anahtar cebinde şıngırdarken çit labirentinden `[Shift]` ile sessizce geç |
+| `05_Final` | **5. Final (sinematik)** | Kaçış, muhafızlar ve Belek Gazi. `Boşluk` ile geçilir |
 
-- **Kazanma:** 3 anahtarı toplayıp gün doğumu sayacı (`05:30`) bitmeden 3. bölümdeki çıkış kapısına ulaşmak.
+- **Kazanma:** 3 anahtarı toplayıp gün doğumu sayacı (`05:30`) bitmeden 4. bölümdeki Bahçe Kapısı'na ulaşmak.
 - **Kaybetme:** Nöbetçilere yakalanmak *(bölümü tekrarlama imkânıyla)* veya gün doğumu sayacının `00:00`'a düşmesi.
 
 ---
@@ -23,6 +25,7 @@ Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce k
 ## Öne Çıkan Mekanikler & Harput Öğeleri
 
 - **Eğri Minare Güneş Saati (`SundialShadowBeam`):** 3. bölüm ufkunda yer alan Eğri Minare'nin gölgesi süre ilerledikçe Kayıp Kapı üzerinde canlı olarak kayar; ibadet yeri olarak içine girilmez ve dövüş içermez.
+- **Şıngırdayan Anahtarlar (`FootstepNoiseRadius`):** Toplanan her anahtar koşarken daha uzaktan duyulur; `Shift` ile yavaş yürüyünce ses çıkmaz. Sol alttaki gösterge sesin kaç metreden duyulduğunu yazar. Araya giren duvar sesi azaltır.
 - **Zaman Çırası — `1122 ↔ Bugün` (`[F]`, `EraObject`):** Sağlam kale duvarları ile harap olmuş geçitler arasında geçiş yapıp taktiksel kestirmeler açabilirsin.
 - **Süt Kalesi Çatlakları (`InteractableProp.MilkPassage`):** Efsaneye göre harcı sütle yoğrulan duvarların zayıf noktalarından `[E]` ile sessizce sız.
 - **Şafak & Gölge Gizliliği (`DawnLighting`, `ShadowExposure`):** Süre ilerledikçe gün doğar; gölgelerde görünürlüğün azalırken açık gün ışığında fark edilme riskin artar.
@@ -39,7 +42,7 @@ Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce k
 | Tuş / Girdi | Eylem |
 | :--- | :--- |
 | `WASD` / `Ok Tuşları` | Hareket |
-| `Shift` | Çömelme & Sessiz yürüyüş (ayak sesi çıkmaz) |
+| `Shift` | Yavaş ve sessiz yürüyüş (anahtarlar şıngırdamaz) |
 | `E` | Etkileşim (kilit aç, şalter indir, saklan/çık, süt çatlağından sız, ipucu oku) |
 | `Sol Tık` (Fare) | Hedeflenen noktaya dikkat dağıtıcı çakıl taşı fırlatma |
 | `Q` | Keşiş Pelerini (bölüm başı 1 hak, 4.5 sn gizlilik) |
@@ -61,7 +64,7 @@ HarputKalesindenKacis/
 │   ├── Materials/          # Prosedürel/PBR kale, zindan, zırh ve su materyalleri
 │   ├── Meshes/             # Dünya ölçekli UV tekrarlı mimari mesh'ler
 │   ├── Resources/          # WebGL uyumlu TurkishUI.ttf fontu ve temel materyaller
-│   ├── Scenes/             # 00_MainMenu, 01_Zindan, 02_KaleIci, 03_Surlar
+│   ├── Scenes/             # 00_MainMenu, 01_Zindan, 02_KaleIci, 03_Surlar, 04_KaleBahcesi, 05_Final
 │   └── Scripts/
 │       ├── Characters/     # HumanoidRigBuilder, CharacterAnimator
 │       ├── Core/           # GameManager, GameBootstrap, AudioManager
@@ -69,7 +72,7 @@ HarputKalesindenKacis/
 │       ├── Player/         # PlayerController
 │       ├── Stealth/        # GuardAI
 │       ├── UI/             # HudController
-│       └── World/          # DawnLighting, EraObject, ShadowExposure, SundialShadowBeam, HideSpot, InteractableProp, KeyPickup, LevelDoor, TorchFlicker, WaterScroller, FlagWave, MenuCameraDrift
+│       └── World/          # DawnLighting, EraObject, ShadowExposure, SundialShadowBeam, CinematicDirector, HideSpot, InteractableProp, KeyPickup, LevelDoor, TorchFlicker, WaterScroller, FlagWave, MenuCameraDrift
 ├── Packages/
 └── ProjectSettings/
 ```
@@ -80,7 +83,7 @@ HarputKalesindenKacis/
 
 1. Unity Hub üzerinden **`Unity 6000.6.5f1`** (WebGL Build Support ile) kullanarak `HarputKalesindenKacis/` klasörünü açın.
 2. `Assets/_Project/Scenes/00_MainMenu.unity` sahnesini açıp **Play** ile test edin.
-3. **WebGL Build:** `File > Build Profiles > WebGL` üzerinden derleyin (build sahneleri `00_MainMenu` → `03_Surlar` sırasıyla tanımlıdır).
+3. **WebGL Build:** `File > Build Profiles > WebGL` üzerinden derleyin (build sahneleri `00_MainMenu` → `05_Final` sırasıyla tanımlıdır).
 
 ---
 
