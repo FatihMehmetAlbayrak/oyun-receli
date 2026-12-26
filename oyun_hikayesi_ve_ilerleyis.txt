@@ -17,8 +17,7 @@ gölgesi surlardaki gizli "Kayıp Kapı"nın kilidine düşer ve kapı
 sadece 5 dakika 30 saniye boyunca açılabilir hale gelir.
 
 O sabah zindanda uyanan kaçak sensin. Kale Muhafızı'nın
-devriyelerine yakalanmadan 3 pirinç güneş saati dişlisini
-(3 anahtar) topla ve Eğri Minare'nin gölgesi Kayıp Kapı'dan
+devriyelerine yakalanmadan 3 anahtarı topla ve Eğri Minare'nin gölgesi Kayıp Kapı'dan
 çekilmeden Süt Kalesi'nden çık!
 
 ------------------------------------------------------------
@@ -33,7 +32,7 @@ devriyelerine yakalanmadan 3 pirinç güneş saati dişlisini
 - Yaşlı Usta / Bilge Mahkûm (1. Bölüm Cameo):
   Yan hücrede demir parmaklıklar ardında tutulan yaşlı mahkûm.
   Eğri Minare'nin aslında dev bir güneş saati olduğu sırrını
-  oyuncuya fısıldar ve 1. pirinç dişlinin yerini gösterir.
+  oyuncuya fısıldar ve 1. anahtarın yerini gösterir.
 
 - Artuklu Kale Nöbetçileri (Tehdit):
   Sivri bronz miğferli, kalkanlı, mızraklı ve fenerli devriyeler.
@@ -60,35 +59,47 @@ devriyelerine yakalanmadan 3 pirinç güneş saati dişlisini
   hücre kapısını açarsın.
 - Yan hücredeki Yaşlı Usta [E]:
   "Eğri Minare kaza eseri eğilmedi — dev bir güneş saatidir!
-   3 pirinç dişliyi topla; gölge Kayıp Kapı'dan çekilmeden kaç!"
+   3 anahtarı topla; gölge Kayıp Kapı'dan çekilmeden kaç!"
 - Güneş Saati Yazıtı [E]:
   "Yüz yılda bir bu şafakta, Eğri Minare'nin gölgesi Kayıp
-   Kapı'yı açar. Süt Kalesi'nin 1. dişlisi sarnıcın kuzeybatısındadır."
+   Kapı'yı açar. Süt Kalesi'nin 1. anahtarı sarnıcın kuzeybatısındadır."
 - Sarnıç ve 2 devriye nöbetçiyi fıçılarda saklanarak, taş atarak
-  veya Keşiş Pelerini ile geçip 1. Pirinç Dişli'yi (1/3) alırsın.
+  veya Keşiş Pelerini ile geçip 1. Anahtar'ı (1/3) alırsın.
 
 [2. BÖLÜM: KALE İÇİ — 02_KaleIci]
 - Çift rotalı avlu (tahıl ambarı / sarnıç), 2 devriye ve
   Meteris Kapısı önünde 1 sabit gözcü.
 - Batıdaki "Saat Kulesi Şalteri"ni [E] indirip Meteris ön
   parmaklığını açarsın.
-- 2. Pirinç Dişli'yi (2/3) alıp Meteris Kapısı'ndan Surlar'a çıkarsın.
+- 2. Anahtar'ı (2/3) alıp Meteris Kapısı'ndan Surlar'a çıkarsın.
 
 [3. BÖLÜM: SURLAR — 03_Surlar]
 - Ufukta dev bir saat ibresi gibi duran Eğri Minare, canlı bir
   gölge çizgisini (SundialShadowBeam) Kayıp Kapı üzerinden süpürür.
 - Şafak yükseldikçe açık güneş ışığında yakalanma riski artar;
   mazgal siperlerinin gölgesinde kalmak güvenlidir.
-- 3 hızlı nöbetçiyi aşarak 3. Pirinç Dişli'yi (3/3) alırsın.
+- 3 hızlı nöbetçiyi aşarak 3. Anahtar'ı (3/3) alırsın.
 - Kayıp Kapı notu [E]:
-  "Eğri Minare'nin gölgesi tam bu şafakta kilide düşer. 3 pirinç
-   dişliyle geç — yoksa yüz yıl daha kapanır!"
-- Kayıp Kapı'dan çıkarak oyunu tamamlarsın.
+  "Eğri Minare'nin gölgesi tam bu şafakta kilide düşer. 3 anahtarla
+   geç — yoksa yüz yıl daha kapanır!"
+- Muhafızlar sese daha duyarlıdır; anahtar şıngırtısını uzaktan duyar.
+- Kayıp Kapı'dan Kale Bahçesi'ne çıkarsın.
+
+[4. BÖLÜM: KALE BAHÇESİ — 04_KaleBahcesi]
+- Çit labirenti, şadırvan ve 3 dikkatli muhafız.
+- Üç anahtar da cebinde şıngırdar: koşarsan duyulursun, Shift ile
+  yavaş yürürsen duyulmazsın.
+- Bahçe Kapısı'na sessizce ulaşırsın.
+
+[5. BÖLÜM: FİNAL — 05_Final (sinematik)]
+- Kaçak yamaca çıkar, boru çalar, muhafızlar etrafını sarar.
+- Belek Gazi kapıdan gelir. İlk sözü ne kadar sessiz kaçtığına göre
+  değişir. Boşluk tuşuyla geçilebilir, kazanma ekranıyla biter.
 
 ------------------------------------------------------------
 4. OYUN SONLARI
 ------------------------------------------------------------
-- KAZANMA: "GÖLGE ÇEKİLMEDEN KAÇTIN! 3 pirinç dişliyle Eğri
+- KAZANMA: "GÖLGE ÇEKİLMEDEN KAÇTIN! 3 anahtarla Eğri
   Minare'nin şafak gölgesinde Kayıp Kapı'yı açtın! Harput'un sırrı
   bir yüz yıl daha kapandı."
 - KAYBETME (Yakalanma): Nöbetçiye yakalanmak veya alarmın %100 olması.
@@ -98,7 +109,7 @@ devriyelerine yakalanmadan 3 pirinç güneş saati dişlisini
 ------------------------------------------------------------
 5. KURAL UYUMLULUK
 ------------------------------------------------------------
-- 3 Bölüm, 3 Anahtar (Pirinç Dişli), Nöbetçiler, Süre, Başlangıç/Bitiş: TAMAM
+- 4 Oynanabilir Bölüm + Final, 3 Anahtar, Nöbetçiler, Süre, Başlangıç/Bitiş: TAMAM
 - Harput Yerel Öğeleri: Süt Kalesi + Kaya Zindanı/Sarnıç/Meteris + Eğri Minare: TAMAM
 - İbadet yeri ve türbede dövüş yok (Eğri Minare yalnızca ufukta ibre): TAMAM
 - Klavye + Fare kontrolü / Runtime AI bağlantısı yok: TAMAM

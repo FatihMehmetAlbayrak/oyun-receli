@@ -23,6 +23,7 @@ namespace HarputEscape
         private Text _menuMuteBtnText;
         private Text _sunBadge;
         private Text _compassText;
+        private Text _noiseText;
         private GameObject _crosshair;
 
         private GameObject _alertRoot;
@@ -117,7 +118,7 @@ namespace HarputEscape
             if (_hudRoot.activeSelf)
             {
                 _levelText.text = gm.CurrentLevelName;
-                _keysText.text = $"Dişli Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}";
+                _keysText.text = $"Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}";
 
                 int sec = Mathf.CeilToInt(gm.RemainingTime);
                 _timerText.text = $"Gölge Süresi: {sec / 60:00}:{sec % 60:00}";
@@ -164,6 +165,13 @@ namespace HarputEscape
                     bool locked = Cursor.lockState == CursorLockMode.Locked && gm.State == GameState.Playing;
                     if (_crosshair.activeSelf != locked)
                         _crosshair.SetActive(locked);
+                }
+
+                if (_noiseText != null)
+                {
+                    bool noisy = gm.NoiseRadius > 0.5f;
+                    _noiseText.text = !noisy ? "SES: SESSİZ" : gm.KeysCollected > 0 ? $"SES: ŞINGIRTI! ({gm.NoiseRadius:0} m)" : $"SES: AYAK SESİ ({gm.NoiseRadius:0} m)";
+                    _noiseText.color = noisy ? new Color(1f, 0.62f, 0.24f) : new Color(0.48f, 0.92f, 0.62f);
                 }
 
                 float alert = gm.MaxAlertLevel;
@@ -264,6 +272,9 @@ namespace HarputEscape
             _pauseOverlay.SetActive(gm.State == GameState.Paused);
             _endOverlay.SetActive(gm.State == GameState.Won || gm.State == GameState.Lost);
 
+            if (_vignette != null && gm.State != GameState.Playing)
+                _vignette.color = Color.clear;
+
             if (_btnRetryLevel != null)
                 _btnRetryLevel.SetActive(gm.CanRetryLevel);
 
@@ -273,7 +284,7 @@ namespace HarputEscape
                 _endTitle.text = "GÖLGE ÇEKİLMEDEN KAÇTIN!";
                 _endTitle.color = new Color(0.38f, 0.95f, 0.55f);
                 _endSubtitle.text =
-                    $"3 pirinç dişliyle Eğri Minare'nin şafak gölgesinde Kayıp Kapı'yı açtın!\n" +
+                    $"3 anahtarla Eğri Minare'nin şafak gölgesinde Kayıp Kapı'yı açtın!\n" +
                     $"Harput'un sırrı bir yüz yıl daha kapandı.\n" +
                     $"Süre: {elapsed / 60:00}:{elapsed % 60:00}  •  Atılan taş: {gm.StonesThrownCount}  •  Pelerin: {gm.CloaksUsedCount}  •  Zirve risk: %{(int)(gm.PeakAlertEver * 100)}";
             }
@@ -282,7 +293,7 @@ namespace HarputEscape
                 _endTitle.text = "KAÇAMADIN!";
                 _endTitle.color = new Color(1f, 0.35f, 0.32f);
                 _endSubtitle.text =
-                    $"{gm.LossReason}\nToplanan dişli: {gm.KeysCollected}/{gm.totalKeysRequired}  •  Atılan taş: {gm.StonesThrownCount}";
+                    $"{gm.LossReason}\nToplanan anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}  •  Atılan taş: {gm.StonesThrownCount}";
             }
 
             SyncMuteLabels();
@@ -369,8 +380,16 @@ namespace HarputEscape
                 new Vector2(0.03f, 0.01f), new Vector2(0.97f, 0.065f), Vector2.zero, Vector2.zero, new Color(0.04f, 0.07f, 0.14f, 0.78f));
             bottomHint.GetComponent<Image>().raycastTarget = false;
             CreateText(bottomHint.transform,
-                "WASD: Hareket  •  Shift: Sessiz  •  E: Etkileşim/Saklan  •  Sol Tık: Taş  •  Q: Pelerin  •  F: Zaman (1122/Bugün)  •  Sağ Tık: Bak  •  Tab: Fare Kilidi",
+                "WASD: Hareket  •  Shift: Yavaş/Sessiz  •  E: Etkileşim/Saklan  •  Sol Tık: Taş  •  Q: Pelerin  •  F: Zaman (1122/Bugün)  •  Sağ Tık: Bak  •  Tab: Fare Kilidi",
                 15, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(8, 0), new Vector2(-8, 0), new Color(0.95f, 0.93f, 0.86f, 0.92f));
+
+            // Noise meter: tells the player whether the keys can be heard
+            var noisePanel = CreateFramedPanel(_hudRoot.transform, "NoiseMeter",
+                new Vector2(0.03f, 0.08f), new Vector2(0.25f, 0.135f), Vector2.zero, Vector2.zero,
+                new Color(0.05f, 0.08f, 0.16f, 0.88f), new Color(0.86f, 0.60f, 0.20f, 0.45f));
+            noisePanel.GetComponent<Image>().raycastTarget = false;
+            _noiseText = CreateText(noisePanel.transform, "SES: SESSİZ", 17, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.48f, 0.92f, 0.62f));
 
             // Center Crosshair (only visible while cursor is locked!)
             _crosshair = CreatePanel(_hudRoot.transform, "Crosshair",
@@ -419,7 +438,7 @@ namespace HarputEscape
             CreateText(leftCard.transform, "HARPUT KALESİ'NDEN KAÇIŞ  •  SÜT KALESİ", 15, TextAnchor.MiddleLeft,
                 new Vector2(0.08f, 0.59f), new Vector2(0.94f, 0.67f), Vector2.zero, Vector2.zero, new Color(0.86f, 0.78f, 0.58f));
             CreateText(leftCard.transform,
-                "Eğri Minare kaza eseri eğilmedi — dev bir güneş saatidir. Yüz yılda bir bu şafakta gölgesi Kayıp Kapı'ya düşer. 3 pirinç dişliyi topla, gölge çekilmeden kaç!",
+                "Eğri Minare kaza eseri eğilmedi — dev bir güneş saatidir. Yüz yılda bir bu şafakta gölgesi Kayıp Kapı'ya düşer. 3 anahtarı topla, gölge çekilmeden kaç!",
                 16, TextAnchor.UpperLeft,
                 new Vector2(0.08f, 0.37f), new Vector2(0.94f, 0.58f), Vector2.zero, Vector2.zero, new Color(0.93f, 0.94f, 0.97f));
 
@@ -446,7 +465,7 @@ namespace HarputEscape
                 new Vector2(0.06f, 0.80f), new Vector2(0.94f, 0.94f), Vector2.zero, Vector2.zero, new Color(1f, 0.84f, 0.38f));
             CreateText(_controlsModal.transform,
                 "• WASD / Oklar: Hareket ve dönüş\n" +
-                "• Shift: Çömelme & Sessiz yürüme (ayak sesi çıkmaz)\n" +
+                "• Shift: Yavaş ve sessiz yürü (cepteki anahtarlar şıngırdamaz)\n" +
                 "• E: Kilit aç, şalter indir, fıçılarda saklan, süt geçidinden sız\n" +
                 "• Sol Tık: Çakıl taşı fırlat (nöbetçiyi o sese çek)\n" +
                 "• Q: Keşiş Pelerini (bölüm başı 1 hak, 4.5 sn görünmezlik)\n" +

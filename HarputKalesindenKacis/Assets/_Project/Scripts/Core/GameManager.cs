@@ -9,6 +9,7 @@ namespace HarputEscape
         Menu,
         Playing,
         Paused,
+        Cinematic,
         Won,
         Lost
     }
@@ -48,17 +49,17 @@ namespace HarputEscape
         public bool CanRetryLevel => State == GameState.Lost && RemainingTime > 5f && CurrentLevelNumber >= 1;
 
         public event Action OnStateChanged;
-        public event Action OnEraChanged;
         public event Action<string, float> OnBannerRequested;
         public event Action<Vector3, float> OnDistractionSound;
         public event Action<Vector3, float> OnFootstepNoise;
 
         private const string MainMenuScene = "00_MainMenu";
-        private static readonly string[] LevelScenes = { "01_Zindan", "02_KaleIci", "03_Surlar" };
-        private static readonly string[] LevelTitles = { "1. Zindan", "2. Kale İçi", "3. Surlar" };
+        private static readonly string[] LevelScenes = { "01_Zindan", "02_KaleIci", "03_Surlar", "04_KaleBahcesi", "05_Final" };
+        private static readonly string[] LevelTitles = { "1. Zindan", "2. Kale İçi", "3. Surlar", "4. Kale Bahçesi", "5. Final" };
 
         private float _alertThisFrame;
         private bool _chasedThisFrame;
+        private float _noiseHold;
         private float _promptClearTimer;
         private float _fadeTarget;
         private float _levelStartTime = 330f;
@@ -127,12 +128,14 @@ namespace HarputEscape
                     _levelStartKeys = KeysCollected;
                     CloakCharges = 1;
                     CloakRemaining = 0f;
-                    State = GameState.Playing;
+                    NoiseRadius = 0f;
+                    bool cinematic = i == LevelScenes.Length - 1;
+                    State = cinematic ? GameState.Cinematic : GameState.Playing;
                     Time.timeScale = 1f;
                     AudioManager.Instance?.SetAmbience(i + 1);
-                    OnEraChanged?.Invoke();
+                    EraObject.ApplyAll();
                     OnStateChanged?.Invoke();
-                    ShowBanner(GetLevelIntro(i), 5.5f);
+                    if (!cinematic) ShowBanner(GetLevelIntro(i), 5.5f);
                     return;
                 }
             }
@@ -142,9 +145,10 @@ namespace HarputEscape
         {
             switch (idx)
             {
-                case 0: return "1. Zindan: Eğri Minare'nin gölgesi çekilmeden 1. Pirinç Dişli'yi bul! [E: Kilidi Aç | Q: Pelerin]";
-                case 1: return "2. Kale İçi: Şalteri indir, fıçılarda saklan ve [F] ile zaman geçitlerinden 2. Dişli'yi al!";
-                case 2: return "3. Surlar: Eğri Minare'nin gölgesi Kayıp Kapı'ya düşüyor — 3. Dişli'yi al ve geç!";
+                case 0: return "1. Zindan: Eğri Minare'nin gölgesi çekilmeden 1. Anahtar'ı bul! [E: Kilidi Aç | Q: Pelerin]";
+                case 1: return "2. Kale İçi: Şalteri indir, fıçılarda saklan ve [F] ile zaman geçitlerini aç, 2. Anahtar'ı al!";
+                case 2: return "3. Surlar: Muhafızlar burada tetikte, anahtar şıngırtısını duyarlar! [Shift] ile yürü, 3. Anahtar'ı al.";
+                case 3: return "4. Kale Bahçesi: Üç anahtar da cebinde şıngırdıyor. [Shift] ile sessizce bahçe kapısına ulaş!";
                 default: return "";
             }
         }
@@ -183,6 +187,10 @@ namespace HarputEscape
                 StoneCooldownRemaining = Mathf.Max(0f, StoneCooldownRemaining - Time.deltaTime);
             if (EraCooldownRemaining > 0f)
                 EraCooldownRemaining = Mathf.Max(0f, EraCooldownRemaining - Time.deltaTime);
+
+            // Hold between two running steps so the noise meter does not flicker
+            if (_noiseHold > 0f) _noiseHold -= Time.deltaTime;
+            else NoiseRadius = 0f;
 
             MaxAlertLevel = Mathf.Lerp(MaxAlertLevel, _alertThisFrame, Time.deltaTime * 10f);
             if (MaxAlertLevel > PeakAlertEver) PeakAlertEver = MaxAlertLevel;
@@ -227,11 +235,11 @@ namespace HarputEscape
             IsEraToday = !IsEraToday;
             EraCooldownRemaining = 0.8f;
             AudioManager.Instance?.PlayUnlock();
-            OnEraChanged?.Invoke();
+            EraObject.ApplyAll();
             OnStateChanged?.Invoke();
             ShowBanner(
                 IsEraToday
-                    ? "BUGÜN (Harabe): Yıkık geçitler açıldı, ufukta Eğri Minare göründü!"
+                    ? "BUGÜN (Harabe): Mavi çatlaklı duvarlar yıkıldı, geçitler açıldı!"
                     : "YIL 1122 (Kale): Kale duvarları yeniden yükseldi.",
                 2.8f);
             return true;
@@ -307,7 +315,7 @@ namespace HarputEscape
             KeysCollected = Mathf.Max(KeysCollected + 1, keyNumber);
             KeysCollected = Mathf.Clamp(KeysCollected, 0, totalKeysRequired);
             AudioManager.Instance?.PlayKeyPickup();
-            ShowBanner($"{KeysCollected}. Pirinç Dişli alındı! Açılan kapıya ilerle.", 3.5f);
+            ShowBanner($"{KeysCollected}. Anahtar cebinde şıngırdıyor! Koşarsan duyulursun, [Shift] ile sessiz yürü.", 4.2f);
             OnStateChanged?.Invoke();
         }
 
@@ -343,6 +351,15 @@ namespace HarputEscape
             OnStateChanged?.Invoke();
         }
 
+        public void FinishCinematic()
+        {
+            if (State != GameState.Cinematic) return;
+            State = GameState.Won;
+            Time.timeScale = 0f;
+            AudioManager.Instance?.PlayVictory();
+            OnStateChanged?.Invoke();
+        }
+
         public bool TryUseCloak()
         {
             if (State != GameState.Playing || CloakCharges <= 0 || IsCloaked) return false;
@@ -369,8 +386,16 @@ namespace HarputEscape
             OnDistractionSound?.Invoke(position, radius);
         }
 
+        /// <summary>How far running can be heard. Every key in the pocket jingles louder.</summary>
+        public float FootstepNoiseRadius => 4.2f + 1.3f * KeysCollected;
+
+        /// <summary>Radius of the noise the player is making right now (0 = silent).</summary>
+        public float NoiseRadius { get; private set; }
+
         public void EmitFootstepNoise(Vector3 position, float radius)
         {
+            NoiseRadius = radius;
+            _noiseHold = 0.42f;
             OnFootstepNoise?.Invoke(position, radius);
         }
 

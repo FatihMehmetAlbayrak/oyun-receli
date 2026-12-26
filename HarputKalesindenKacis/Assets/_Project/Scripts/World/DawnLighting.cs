@@ -15,10 +15,12 @@ namespace HarputEscape
         public float minIntensity = 1.28f;
         public float maxIntensity = 2.05f;
         public bool dramaticRampartMode;
+        public float fixedProgress = -1f; // >= 0 locks the time of day (final cinematic)
 
         private void Update()
         {
             float p = GameManager.Instance != null ? GameManager.Instance.DawnProgress : 0f;
+            if (fixedProgress >= 0f) p = fixedProgress;
             float t = dramaticRampartMode ? Mathf.Clamp01(0.28f + p * 0.72f) : p * 0.58f;
             bool today = GameManager.Instance != null && GameManager.Instance.IsEraToday;
 

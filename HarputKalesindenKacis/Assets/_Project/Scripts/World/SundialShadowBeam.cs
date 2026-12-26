@@ -9,8 +9,8 @@ namespace HarputEscape
     public class SundialShadowBeam : MonoBehaviour
     {
         public Renderer beamRenderer;
-        public float startYaw = -26f;
-        public float endYaw = 34f;
+        public float startYaw = 14f;   // approaches the gate...
+        public float endYaw = 24.5f;    // ...and only leaves it as the countdown runs out
         private Vector3 _basePos;
 
         private void Awake()
@@ -30,7 +30,7 @@ namespace HarputEscape
             {
                 Color c = Color.Lerp(
                     new Color(0.10f, 0.14f, 0.28f, 0.42f),
-                    new Color(0.95f, 0.45f, 0.14f, 0.56f),
+                    new Color(0.16f, 0.12f, 0.20f, 0.50f),
                     p);
                 beamRenderer.material.SetColor("_BaseColor", c);
             }
