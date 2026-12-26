@@ -484,8 +484,8 @@ namespace HarputEscape.EditorTools
             baudouin.transform.SetParent(w1, false);
             baudouin.transform.position = new Vector3(5.2f, 0f, -4.4f);
             HumanoidRigBuilder.BuildSittingPrisoner(baudouin.transform, hay, skin, woodDark, woodDark);
-            MakeLoreTablet("BaudouinHint", new Vector3(3.1f, 0f, -3.2f), "[E] II. Baudouin'i Dinle",
-                "Kudüs Kralı II. Baudouin: \"Joscelin! Süt Kalesi'nin beyaz sütunlarını izle, 1. anahtar kuzeybatıdaki sarnıç ardında.\"", w1);
+            MakeLoreTablet("BaudouinHint", new Vector3(3.1f, 0f, -3.2f), "[E] Bilge Mahkûmu Dinle",
+                "Yaşlı Usta: \"Eğri Minare kaza eseri eğilmedi — dev bir güneş saatidir! 3 pirinç dişliyi topla; gölge Kayıp Kapı'dan çekilmeden kaç!\"", w1);
 
             // Limestone Süt Kalesi pillars & arches
             Box("Pillar_Sut_1", new Vector3(-6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
@@ -493,8 +493,8 @@ namespace HarputEscape.EditorTools
             Box("Pillar_Sut_3", new Vector3(-6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
             Box("Pillar_Sut_4", new Vector3(6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
             MakeArch(new Vector3(0f, 1.8f, 12.2f), 5.8f, 3.6f, sutStone, w1);
-            MakeLoreTablet("SutKalesiTablet", new Vector3(-6.2f, 0f, 4.9f), "[E] Süt Kalesi Yazıtını Oku",
-                "\"Kıtlıkta harcı sütle karılan bu beyaz taşlar yüzyıllara direnir.\" — Harput Efsanesi", w1);
+            MakeLoreTablet("SutKalesiTablet", new Vector3(-6.2f, 0f, 4.9f), "[E] Güneş Saati Yazıtını Oku",
+                "\"Yüz yılda bir bu şafakta, Eğri Minare'nin gölgesi Kayıp Kapı'yı açar. Süt Kalesi'nin 1. dişlisi sarnıcın kuzeybatısındadır.\"", w1);
 
             // Cistern water pool (animated UV)
             var pool = Box("CisternPool", new Vector3(0f, 0.04f, 13.5f), new Vector3(6.5f, 0.08f, 5.2f), water, w1);
@@ -522,7 +522,7 @@ namespace HarputEscape.EditorTools
             }, 2.6f, 7.0f);
 
             MakeKey(new Vector3(-9.2f, 1.0f, 24.5f), 1);
-            MakeDoor("Door_To_KaleIci", new Vector3(0f, 0f, 28.2f), 1, "1. Anahtar'ı bulmadan İç Kale kapısı açılmaz!", w1);
+            MakeDoor("Door_To_KaleIci", new Vector3(0f, 0f, 28.2f), 1, "1. Pirinç Dişli'yi bulmadan İç Kale kapısı açılmaz!", w1);
             EditorSceneManager.SaveScene(s1, "Assets/_Project/Scenes/01_Zindan.unity");
 
             // ==================== SCENE 02: Kale İçi (~110s) ====================
@@ -549,8 +549,8 @@ namespace HarputEscape.EditorTools
             var innerGate = new GameObject("MeterisInnerBarrier");
             innerGate.transform.SetParent(w2, false);
             MakeIronBars(new Vector3(0f, 0f, 26.8f), 4.8f, 3.4f, innerGate.transform, "InnerBars");
-            MakeLever("CourtyardLever", new Vector3(-12.2f, 0f, 16.5f), innerGate, "[E] Kapı Şalterini İndir",
-                "Meteris ön parmaklığı açıldı! Şimdi 2. anahtarı alıp kapıya koş.", w2);
+            MakeLever("CourtyardLever", new Vector3(-12.2f, 0f, 16.5f), innerGate, "[E] Saat Kulesi Şalterini İndir",
+                "Güneş saati dişlisi dönmeye başladı! Meteris parmaklığı açıldı — 2. dişliyi al.", w2);
 
             MakeBarrelCluster(new Vector3(-12.5f, 0f, 6.5f), w2, true, "Ambar Fıçılarına Saklan");
             MakeBarrelCluster(new Vector3(12.2f, 0f, 9.0f), w2, true, "Ot Çuvallarına Saklan");
@@ -570,7 +570,7 @@ namespace HarputEscape.EditorTools
             MakeGuard("Guard_Avlu_Lookout", new Vector3(0f, 0f, 29.2f), new[] { new Vector3(0f, 0f, 29.2f) }, 0f, 7.8f, true, 180f);
 
             MakeKey(new Vector3(12.2f, 1.0f, 24.5f), 2);
-            MakeDoor("Door_Meteris", new Vector3(0f, 0f, 31.1f), 2, "Meteris Kapısı kilitli! 2. Anahtar'ı bul.", w2);
+            MakeDoor("Door_Meteris", new Vector3(0f, 0f, 31.1f), 2, "Meteris Kapısı kilitli! 2. Pirinç Dişli'yi bul.", w2);
             EditorSceneManager.SaveScene(s2, "Assets/_Project/Scenes/02_KaleIci.unity");
 
             // ==================== SCENE 03: Surlar (~110s) ====================
@@ -604,6 +604,24 @@ namespace HarputEscape.EditorTools
             // Iconic Eğri Minare on the horizon (STRICTLY non-enterable, ZERO combat!)
             MakeEgriMinare(new Vector3(26f, -0.5f, 26f), 0.92f, w3);
 
+            // Live sweeping sundial shadow beam from Eğri Minare across the Lost Gate!
+            var beamPivot = new GameObject("EgriMinare_SundialShadow");
+            beamPivot.transform.SetParent(w3, false);
+            beamPivot.transform.position = new Vector3(24f, 0.08f, 26f);
+            var beamMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            beamMat.SetFloat("_Surface", 1f);
+            beamMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            beamMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            beamMat.SetInt("_ZWrite", 0);
+            beamMat.renderQueue = 3000;
+            beamMat.SetColor("_BaseColor", new Color(0.10f, 0.14f, 0.28f, 0.42f));
+            AssetDatabase.CreateAsset(beamMat, "Assets/_Project/Materials/SundialShadowBeam.mat");
+            var beamQuad = Box("ShadowStrip", new Vector3(-16f, 0f, 0f), new Vector3(34f, 0.04f, 2.8f), beamMat, beamPivot.transform);
+            beamQuad.transform.localPosition = new Vector3(-17f, 0f, 0f);
+            Object.DestroyImmediate(beamQuad.GetComponent<Collider>());
+            var beamComp = beamPivot.AddComponent<SundialShadowBeam>();
+            beamComp.beamRenderer = beamQuad.GetComponent<Renderer>();
+
             MakeBarrelCluster(new Vector3(-6.4f, 0f, 11.5f), w3, true, "Burç Siperine Saklan");
             MakeBarrelCluster(new Vector3(6.4f, 0f, 19.5f), w3, true, "Fıçılara Saklan");
 
@@ -612,9 +630,9 @@ namespace HarputEscape.EditorTools
             MakeTorch(new Vector3(-5.0f, 2.5f, 34f), w3, true);
             MakeTorch(new Vector3(5.0f, 2.5f, 34f), w3, true);
 
-            // Escape skins/raft lore nod near final gate (1123 Euphrates escape legend)
-            MakeLoreTablet("FiratRaftHint", new Vector3(-6.2f, 0f, 33.2f), "[E] Deri Tulumu İncele",
-                "Kaçış Planı (1123): Büyük kapının ardındaki şişirilmiş deri tulumlarla Fırat'ı geçip kurtulacaksın!", w3);
+            // Sundial secret inscription near the Lost Gate
+            MakeLoreTablet("FiratRaftHint", new Vector3(-6.2f, 0f, 33.2f), "[E] Kayıp Kapı Sırrını Oku",
+                "\"Eğri Minare'nin gölgesi tam bu şafakta kilide düşer. 3 pirinç dişliyle geç — yoksa yüz yıl daha kapanır!\"", w3);
 
             MakePlayer(new Vector3(0f, 0.1f, -5.0f), true);
             MakeGuard("Guard_Sur_1", new Vector3(0f, 0f, 4.5f), new[] { new Vector3(-6.2f, 0f, 4.5f), new Vector3(6.2f, 0f, 4.5f) }, 3.0f, 8.0f);
@@ -622,7 +640,7 @@ namespace HarputEscape.EditorTools
             MakeGuard("Guard_Sur_3", new Vector3(-5f, 0f, 28f), new[] { new Vector3(-6f, 0f, 29f), new Vector3(2f, 0f, 29f), new Vector3(2f, 0f, 21.5f), new Vector3(-6f, 0f, 21.5f) }, 3.2f, 8.2f);
 
             MakeKey(new Vector3(-6.2f, 1.0f, 25.0f), 3);
-            MakeDoor("ExitGate_Harput", new Vector3(0f, 0f, 35.1f), 3, "Büyük Kale Kapısı kilitli! 3. Anahtar'ı al.", w3);
+            MakeDoor("ExitGate_Harput", new Vector3(0f, 0f, 35.1f), 3, "Kayıp Kapı kilitli! 3. Pirinç Dişli'yi al.", w3);
             EditorSceneManager.SaveScene(s3, "Assets/_Project/Scenes/03_Surlar.unity");
 
             EditorBuildSettings.scenes = new[]

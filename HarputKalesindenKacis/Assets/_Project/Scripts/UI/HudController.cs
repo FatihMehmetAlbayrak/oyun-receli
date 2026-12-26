@@ -95,10 +95,10 @@ namespace HarputEscape
             if (_hudRoot.activeSelf)
             {
                 _levelText.text = gm.CurrentLevelName;
-                _keysText.text = $"Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}";
+                _keysText.text = $"Dişli Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}";
 
                 int sec = Mathf.CeilToInt(gm.RemainingTime);
-                _timerText.text = $"Gün Doğumu: {sec / 60:00}:{sec % 60:00}";
+                _timerText.text = $"Gölge Süresi: {sec / 60:00}:{sec % 60:00}";
                 _timerText.color = sec <= 50 ? new Color(1f, 0.35f, 0.3f) : new Color(0.98f, 0.85f, 0.45f);
 
                 _cloakText.text = gm.IsCloaked
@@ -209,18 +209,19 @@ namespace HarputEscape
             if (gm.State == GameState.Won)
             {
                 int elapsed = Mathf.RoundToInt(gm.totalDurationSeconds - gm.RemainingTime);
-                _endTitle.text = "HARPUT KALESİ'NDEN KAÇTIN!";
+                _endTitle.text = "GÖLGE ÇEKİLMEDEN KAÇTIN!";
                 _endTitle.color = new Color(0.38f, 0.95f, 0.55f);
                 _endSubtitle.text =
-                    $"3 anahtarla şafaktan önce Fırat'a doğru özgürlüğe ulaştın.\n" +
+                    $"3 pirinç dişliyle Eğri Minare'nin şafak gölgesinde Kayıp Kapı'yı açtın!\n" +
+                    $"Harput'un sırrı bir yüz yıl daha kapandı.\n" +
                     $"Süre: {elapsed / 60:00}:{elapsed % 60:00}  •  Atılan taş: {gm.StonesThrownCount}  •  Pelerin: {gm.CloaksUsedCount}  •  Zirve risk: %{(int)(gm.PeakAlertEver * 100)}";
             }
             else if (gm.State == GameState.Lost)
             {
-                _endTitle.text = "YAKALANDIN!";
+                _endTitle.text = "KAÇAMADIN!";
                 _endTitle.color = new Color(1f, 0.35f, 0.32f);
                 _endSubtitle.text =
-                    $"{gm.LossReason}\nToplanan anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}  •  Atılan taş: {gm.StonesThrownCount}";
+                    $"{gm.LossReason}\nToplanan dişli: {gm.KeysCollected}/{gm.totalKeysRequired}  •  Atılan taş: {gm.StonesThrownCount}";
             }
         }
 
@@ -302,10 +303,10 @@ namespace HarputEscape
 
             // Main Menu Overlay (semi-transparent so the live Harput castle shines behind!)
             _menuOverlay = CreatePanel(canvasGo.transform, "MainMenu", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.03f, 0.05f, 0.11f, 0.52f));
-            CreateText(_menuOverlay.transform, "HARPUT KALESİ'NDEN KAÇIŞ", 50, TextAnchor.MiddleCenter, new Vector2(0.06f, 0.64f), new Vector2(0.94f, 0.82f), Vector2.zero, Vector2.zero, new Color(1f, 0.84f, 0.36f));
+            CreateText(_menuOverlay.transform, "EĞRİ MİNARE'NİN GÖLGESİ", 48, TextAnchor.MiddleCenter, new Vector2(0.06f, 0.65f), new Vector2(0.94f, 0.82f), Vector2.zero, Vector2.zero, new Color(1f, 0.84f, 0.36f));
             CreateText(_menuOverlay.transform,
-                "Yıl 1122 • Süt Kalesi'nin derin kaya zindanında esir Urfa Kontu'sun.\nGün doğmadan 3 anahtarı bul, Artuklu nöbetçilerine yakalanmadan\nZindan, Kale İçi ve Surlar'ı aşarak özgürlüğe kaç!",
-                21, TextAnchor.MiddleCenter, new Vector2(0.14f, 0.44f), new Vector2(0.86f, 0.63f), Vector2.zero, Vector2.zero, new Color(0.95f, 0.95f, 0.98f));
+                "Harput'un Eğri Minare'si kaza eseri eğilmedi — dev bir güneş saatidir.\nYüz yılda bir bu şafakta gölgesi surlardaki Kayıp Kapı'nın kilidine düşer.\n3 pirinç dişliyi topla, gölge çekilmeden Süt Kalesi'nden kaç!",
+                21, TextAnchor.MiddleCenter, new Vector2(0.12f, 0.44f), new Vector2(0.88f, 0.64f), Vector2.zero, Vector2.zero, new Color(0.95f, 0.95f, 0.98f));
             CreateButton(_menuOverlay.transform, "OYNA", new Vector2(0.39f, 0.25f), new Vector2(0.61f, 0.36f), new Color(0.86f, 0.52f, 0.12f), () => GameManager.Instance?.StartGame());
             CreateText(_menuOverlay.transform, "WASD Hareket  •  Shift Sessiz  •  E Etkileşim/Saklan  •  Sol Tık Taş  •  Q Keşiş Pelerini",
                 16, TextAnchor.MiddleCenter, new Vector2(0.1f, 0.10f), new Vector2(0.9f, 0.18f), Vector2.zero, Vector2.zero, new Color(0.84f, 0.86f, 0.92f));
