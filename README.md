@@ -1,8 +1,8 @@
-# Harput Kalesi'nden Kaçış
+# Eğri Minare'nin Gölgesi — Harput Kalesi'nden Kaçış
 
-> **Yıl 1122 · Harput (Süt Kalesi)** — Tarayıcıda oynanan, 3 bölümlü ve yaklaşık 5 dakikalık 3D gizlilik/kaçış oyunu.
+> **Harput (Süt Kalesi) · Dev Güneş Saati** — Tarayıcıda oynanan, 3 bölümlü ve yaklaşık 5 dakikalık 3D gizlilik/kaçış oyunu.
 
-Yıl 1122'de iftiraya uğrayarak Harput Kalesi'nin kaya zindanına atılan Harputlu Çıracı Gakko olarak, gün doğmadan üç anahtarı toplayıp nöbetçilere yakalanmadan kaleden kaçmaya çalışırsın.
+Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce kurulmuş dev bir güneş saatidir. Yüz yılda bir gelen tek şafakta minarenin gölgesi surlardaki **Kayıp Kapı**'nın kilidine düşer. Zindanda uyanan kaçak olarak 3 pirinç güneş saati dişlisini (3 anahtarı) topla ve gölge kapıdan çekilmeden Süt Kalesi'nden kaç!
 
 ---
 
@@ -11,9 +11,9 @@ Yıl 1122'de iftiraya uğrayarak Harput Kalesi'nin kaya zindanına atılan Harpu
 | Sahne | Bölüm | Amaç |
 | :--- | :--- | :--- |
 | `00_MainMenu` | **Başlangıç** | Hikâye özeti, kontroller ve oyunu başlatma |
-| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç (ya da süt harçlı çatlaktan sız), yaşlı mahkûmu dinle ve **1. Anahtarı** bul |
-| `02_KaleIci` | **2. Kale İçi** | Şalteri indir, fıçılarda saklan, `[F]` ile zaman geçitlerini kullan ve Meteris Kapısı için **2. Anahtarı** al |
-| `03_Surlar` | **3. Surlar** | Şafak gölgesinde ilerle, `[F]` ile Bugün'de Eğri Minare gölgesini izle, **3. Anahtarı** al ve kapıdan kaç |
+| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç (ya da süt harçlı çatlaktan sız), **Yaşlı Usta**'yı dinle ve **1. Pirinç Dişli**'yi bul |
+| `02_KaleIci` | **2. Kale İçi** | Saat Kulesi şalterini indir, fıçılarda saklan, `[F]` zaman geçitlerini kullan ve Meteris Kapısı için **2. Pirinç Dişli**'yi al |
+| `03_Surlar` | **3. Surlar** | Dev **Eğri Minare** gölgesi (`SundialShadowBeam`) Kayıp Kapı'dan çekilmeden **3. Pirinç Dişli**'yi al ve kaç |
 
 - **Kazanma:** 3 anahtarı toplayıp gün doğumu sayacı (`05:30`) bitmeden 3. bölümdeki çıkış kapısına ulaşmak.
 - **Kaybetme:** Nöbetçilere yakalanmak *(bölümü tekrarlama imkânıyla)* veya gün doğumu sayacının `00:00`'a düşmesi.
@@ -22,14 +22,15 @@ Yıl 1122'de iftiraya uğrayarak Harput Kalesi'nin kaya zindanına atılan Harpu
 
 ## Öne Çıkan Mekanikler & Harput Öğeleri
 
-- **Zaman Çırası — `1122 ↔ Bugün` (`[F]`, `EraObject`):** Çıra ışığında `1122` yılındaki sağlam kale duvarları ile `Bugün` harap olmuş geçitler arasında geçiş yap. Yıkık duvarlardan kestirme aç, yalnızca Bugün'de görünen **Eğri Minare**'nin gölgesinden faydalan!
+- **Eğri Minare Güneş Saati (`SundialShadowBeam`):** 3. bölüm ufkunda yer alan Eğri Minare'nin gölgesi süre ilerledikçe Kayıp Kapı üzerinde canlı olarak kayar; ibadet yeri olarak içine girilmez ve dövüş içermez.
+- **Zaman Çırası — `1122 ↔ Bugün` (`[F]`, `EraObject`):** Sağlam kale duvarları ile harap olmuş geçitler arasında geçiş yapıp taktiksel kestirmeler açabilirsin.
 - **Süt Kalesi Çatlakları (`InteractableProp.MilkPassage`):** Efsaneye göre harcı sütle yoğrulan duvarların zayıf noktalarından `[E]` ile sessizce sız.
 - **Şafak & Gölge Gizliliği (`DawnLighting`, `ShadowExposure`):** Süre ilerledikçe gün doğar; gölgelerde görünürlüğün azalırken açık gün ışığında fark edilme riskin artar.
 - **Raycast Görüş Konileri (`GuardAI`):** Nöbetçiler devriye gezer, duvarların arkasını göremez, koşma sesine ve atılan taşlara tepki verir.
 - **Saklanma Noktaları (`HideSpot`):** Avlu ve koridorlardaki fıçı/siper noktalarına `[E]` ile girip gizlenebilirsin *(kovalanırken önce izini kaybettirmen gerekir)*.
 - **Dikkat Dağıtma Taşı (`PlayerController`):** Fare ile hedef alıp **Sol Tık** yaptığında çakıl taşı fırlatır ve yakındaki nöbetçileri o sese çekersin.
 - **Keşiş Pelerini (`GameManager`):** Her bölümde tek kullanımlık `[Q]` yeteneğiyle `4.5` saniye boyunca fark edilmeden süzülebilirsin.
-- **Eğri Minare & Tarihî Uyum:** 1156–1157'de inşa edilen Eğri Minare yalnızca `Bugün` zaman katmanında belirir; ibadet yeri olarak içine girilmez ve dövüş içermez.
+- **Eğri Minare & Tarihî Uyum:** Eğri Minare yalnızca ufukta dev güneş saati nirengisidir; ibadet yeri olarak içine girilmez ve dövüş içermez.
 
 ---
 
@@ -68,7 +69,7 @@ HarputKalesindenKacis/
 │       ├── Player/         # PlayerController
 │       ├── Stealth/        # GuardAI
 │       ├── UI/             # HudController
-│       └── World/          # DawnLighting, EraObject, ShadowExposure, HideSpot, InteractableProp, KeyPickup, LevelDoor, TorchFlicker, WaterScroller, FlagWave, MenuCameraDrift
+│       └── World/          # DawnLighting, EraObject, ShadowExposure, SundialShadowBeam, HideSpot, InteractableProp, KeyPickup, LevelDoor, TorchFlicker, WaterScroller, FlagWave, MenuCameraDrift
 ├── Packages/
 └── ProjectSettings/
 ```

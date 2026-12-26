@@ -117,10 +117,10 @@ namespace HarputEscape
             if (_hudRoot.activeSelf)
             {
                 _levelText.text = gm.CurrentLevelName;
-                _keysText.text = $"Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}";
+                _keysText.text = $"Dişli Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}";
 
                 int sec = Mathf.CeilToInt(gm.RemainingTime);
-                _timerText.text = $"Gün Doğumu: {sec / 60:00}:{sec % 60:00}";
+                _timerText.text = $"Gölge Süresi: {sec / 60:00}:{sec % 60:00}";
                 _timerText.color = sec <= 50 ? new Color(1f, 0.35f, 0.3f) : new Color(0.98f, 0.85f, 0.45f);
 
                 _cloakText.text = gm.IsCloaked
@@ -270,18 +270,19 @@ namespace HarputEscape
             if (gm.State == GameState.Won)
             {
                 int elapsed = Mathf.RoundToInt(gm.totalDurationSeconds - gm.RemainingTime);
-                _endTitle.text = "HARPUT KALESİ'NDEN KAÇTIN!";
+                _endTitle.text = "GÖLGE ÇEKİLMEDEN KAÇTIN!";
                 _endTitle.color = new Color(0.38f, 0.95f, 0.55f);
                 _endSubtitle.text =
-                    $"3 anahtarla şafaktan önce Süt Kalesi'nin surlarından özgürlüğe ulaştın.\n" +
+                    $"3 pirinç dişliyle Eğri Minare'nin şafak gölgesinde Kayıp Kapı'yı açtın!\n" +
+                    $"Harput'un sırrı bir yüz yıl daha kapandı.\n" +
                     $"Süre: {elapsed / 60:00}:{elapsed % 60:00}  •  Atılan taş: {gm.StonesThrownCount}  •  Pelerin: {gm.CloaksUsedCount}  •  Zirve risk: %{(int)(gm.PeakAlertEver * 100)}";
             }
             else if (gm.State == GameState.Lost)
             {
-                _endTitle.text = "YAKALANDIN!";
+                _endTitle.text = "KAÇAMADIN!";
                 _endTitle.color = new Color(1f, 0.35f, 0.32f);
                 _endSubtitle.text =
-                    $"{gm.LossReason}\nToplanan anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}  •  Atılan taş: {gm.StonesThrownCount}";
+                    $"{gm.LossReason}\nToplanan dişli: {gm.KeysCollected}/{gm.totalKeysRequired}  •  Atılan taş: {gm.StonesThrownCount}";
             }
 
             SyncMuteLabels();
@@ -406,19 +407,19 @@ namespace HarputEscape
                 Vector2.zero, Vector2.one, new Vector2(18, 4), new Vector2(-18, -4), new Color(0.99f, 0.95f, 0.82f));
             _bannerRoot.SetActive(false);
 
-            // ==================== MAIN MENU (01_giris_ekrani_konsept style!) ====================
+            // ==================== MAIN MENU (01_giris_ekrani_konsept + resmi hikâye) ====================
             _menuOverlay = CreatePanel(canvasGo.transform, "MainMenu", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.02f, 0.04f, 0.09f, 0.25f));
 
             var leftCard = CreateFramedPanel(_menuOverlay.transform, "MenuCard",
                 new Vector2(0.035f, 0.10f), new Vector2(0.45f, 0.90f), Vector2.zero, Vector2.zero,
                 new Color(0.04f, 0.07f, 0.16f, 0.94f), new Color(0.92f, 0.66f, 0.22f, 0.90f));
 
-            CreateText(leftCard.transform, "HARPUT KALESİ'NDEN\nKAÇIŞ", 36, TextAnchor.MiddleLeft,
+            CreateText(leftCard.transform, "EĞRİ MİNARE'NİN\nGÖLGESİ", 36, TextAnchor.MiddleLeft,
                 new Vector2(0.08f, 0.68f), new Vector2(0.94f, 0.93f), Vector2.zero, Vector2.zero, new Color(1f, 0.84f, 0.38f));
-            CreateText(leftCard.transform, "YIL 1122  •  SÜT KALESİ", 16, TextAnchor.MiddleLeft,
-                new Vector2(0.08f, 0.59f), new Vector2(0.92f, 0.67f), Vector2.zero, Vector2.zero, new Color(0.86f, 0.78f, 0.58f));
+            CreateText(leftCard.transform, "HARPUT KALESİ'NDEN KAÇIŞ  •  SÜT KALESİ", 15, TextAnchor.MiddleLeft,
+                new Vector2(0.08f, 0.59f), new Vector2(0.94f, 0.67f), Vector2.zero, Vector2.zero, new Color(0.86f, 0.78f, 0.58f));
             CreateText(leftCard.transform,
-                "İftiraya uğramış Harputlu Çıracı Gakko olarak kaya zindanından kurtul. Gün doğmadan 3 anahtarı bul, [F] ile zamanı (1122 / Bugün) kullanarak nöbetçilerden kaç!",
+                "Eğri Minare kaza eseri eğilmedi — dev bir güneş saatidir. Yüz yılda bir bu şafakta gölgesi Kayıp Kapı'ya düşer. 3 pirinç dişliyi topla, gölge çekilmeden kaç!",
                 16, TextAnchor.UpperLeft,
                 new Vector2(0.08f, 0.37f), new Vector2(0.94f, 0.58f), Vector2.zero, Vector2.zero, new Color(0.93f, 0.94f, 0.97f));
 

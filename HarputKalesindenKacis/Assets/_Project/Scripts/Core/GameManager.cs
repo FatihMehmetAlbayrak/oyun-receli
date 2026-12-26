@@ -142,9 +142,9 @@ namespace HarputEscape
         {
             switch (idx)
             {
-                case 0: return "1. Zindan: Hücre kilidini [E] ile aç, yaşlı mahkûmu dinle ve 1. anahtarı bul!";
-                case 1: return "2. Kale İçi: Şalteri indir, [F] ile zamanı (1122 ↔ Bugün) değiştir ve 2. anahtarı al!";
-                case 2: return "3. Surlar: [F] ile Bugün'de Eğri Minare gölgesini izle, 3. anahtarla kapıdan kaç!";
+                case 0: return "1. Zindan: Eğri Minare'nin gölgesi çekilmeden 1. Pirinç Dişli'yi bul! [E: Kilidi Aç | Q: Pelerin]";
+                case 1: return "2. Kale İçi: Şalteri indir, fıçılarda saklan ve [F] ile zaman geçitlerinden 2. Dişli'yi al!";
+                case 2: return "3. Surlar: Eğri Minare'nin gölgesi Kayıp Kapı'ya düşüyor — 3. Dişli'yi al ve geç!";
                 default: return "";
             }
         }
@@ -192,7 +192,7 @@ namespace HarputEscape
 
             if (RemainingTime <= 0f)
             {
-                TriggerCatch("Gün doğdu! Kale muhafızları tüm surları kuşattı.");
+                TriggerCatch("Eğri Minare'nin gölgesi kapıdan çekildi! Kayıp Kapı bir yüz yıl daha mühürlendi.");
             }
         }
 
@@ -307,7 +307,7 @@ namespace HarputEscape
             KeysCollected = Mathf.Max(KeysCollected + 1, keyNumber);
             KeysCollected = Mathf.Clamp(KeysCollected, 0, totalKeysRequired);
             AudioManager.Instance?.PlayKeyPickup();
-            ShowBanner($"{KeysCollected}. Anahtar alındı! Açılan kapıya ilerle.", 3.5f);
+            ShowBanner($"{KeysCollected}. Pirinç Dişli alındı! Açılan kapıya ilerle.", 3.5f);
             OnStateChanged?.Invoke();
         }
 
