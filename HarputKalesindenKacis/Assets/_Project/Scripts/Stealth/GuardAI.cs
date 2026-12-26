@@ -33,6 +33,11 @@ namespace HarputEscape
         private bool _playedAlert;
         private float _baseYaw;
 
+        // Alarm (3rd key taken). The chase stays just below the player's 5.4 m/s run, so escaping is hard but possible.
+        private const float AlarmPatrol = 1.35f, AlarmChaseSpeed = 5.1f, AlarmSuspicion = 1.25f;
+        private float _startleTimer;
+        private static bool Alarm => GameManager.Instance != null && GameManager.Instance.IsAlarm;
+
         private const int ConeSegments = 22;
 
         private void Start()
@@ -50,6 +55,7 @@ namespace HarputEscape
             {
                 GameManager.Instance.OnDistractionSound += OnDistractionHeard;
                 GameManager.Instance.OnFootstepNoise += OnFootstepHeard;
+                GameManager.Instance.OnAlarmRaised += OnAlarmRaised;
             }
         }
 
@@ -59,7 +65,18 @@ namespace HarputEscape
             {
                 GameManager.Instance.OnDistractionSound -= OnDistractionHeard;
                 GameManager.Instance.OnFootstepNoise -= OnFootstepHeard;
+                GameManager.Instance.OnAlarmRaised -= OnAlarmRaised;
             }
+        }
+
+        private void OnAlarmRaised(Vector3 pos)
+        {
+            _startleTimer = 1.4f; // a short head start for the player
+            if (stationaryLookout || _state == GuardState.Chase || IsWallBetween(pos)) return; // behind a wall: only patrols faster
+            _state = GuardState.Investigate;
+            _investigateTarget = new Vector3(pos.x, transform.position.y, pos.z);
+            _investigateMoveTimer = 7f;
+            _investigateLookTimer = 2.4f;
         }
 
         private void OnDistractionHeard(Vector3 pos, float radius)
@@ -84,7 +101,7 @@ namespace HarputEscape
             if (Vector3.Distance(FlatPos(transform.position), FlatPos(pos)) <= range)
             {
                 // Noise alone makes a guard suspicious but never starts a chase
-                if (_suspicion < 0.40f) _suspicion = Mathf.Min(0.40f, _suspicion + 0.07f * hearingMultiplier);
+                if (_suspicion < 0.40f) _suspicion = Mathf.Min(0.40f, _suspicion + 0.06f * hearingMultiplier);
                 _state = GuardState.Investigate;
                 _investigateTarget = new Vector3(pos.x, transform.position.y, pos.z);
                 _investigateMoveTimer = 2.8f;
@@ -116,7 +133,7 @@ namespace HarputEscape
             {
                 float sunBonus = (GameManager.Instance != null && GameManager.Instance.IsPlayerInSunlight) ? 1.40f : 1.0f;
                 float distFactor = Mathf.Lerp(1.55f, 0.72f, Mathf.Clamp01(seenDist / Mathf.Max(1f, viewDistance)));
-                _suspicion = Mathf.Clamp01(_suspicion + Time.deltaTime * suspicionFillSpeed * sunBonus * distFactor);
+                _suspicion = Mathf.Clamp01(_suspicion + Time.deltaTime * suspicionFillSpeed * sunBonus * distFactor * (Alarm ? AlarmSuspicion : 1f));
                 if (!_playedAlert && _suspicion > 0.22f)
                 {
                     _playedAlert = true;
@@ -152,7 +169,8 @@ namespace HarputEscape
 
             GameManager.Instance?.ReportAlert(_suspicion, _state == GuardState.Chase);
 
-            switch (_state)
+            if (_startleTimer > 0f) _startleTimer -= Time.deltaTime;
+            else switch (_state)
             {
                 case GuardState.Patrol: UpdatePatrol(); break;
                 case GuardState.Investigate: UpdateInvestigate(); break;
@@ -183,6 +201,8 @@ namespace HarputEscape
             float effectiveRange = _player.IsCrouching ? viewDistance * 0.70f : viewDistance;
             if (GameManager.Instance != null && GameManager.Instance.IsPlayerInSunlight)
                 effectiveRange *= 1.18f;
+            if (GameManager.Instance != null && GameManager.Instance.IsInMinareShadow)
+                effectiveRange *= 0.65f;
 
             Vector3 toPlayer = FlatPos(_player.Position) - FlatPos(transform.position);
             distToPlayer = toPlayer.magnitude;
@@ -226,7 +246,7 @@ namespace HarputEscape
                 }
                 return;
             }
-            MoveTowardWithAvoidance(target, patrolSpeed);
+            MoveTowardWithAvoidance(target, Alarm ? patrolSpeed * AlarmPatrol : patrolSpeed);
         }
 
         private void UpdateInvestigate()
@@ -235,7 +255,7 @@ namespace HarputEscape
             if (dist > 0.65f && _investigateMoveTimer > 0f)
             {
                 _investigateMoveTimer -= Time.deltaTime;
-                MoveTowardWithAvoidance(_investigateTarget, patrolSpeed * 1.18f);
+                MoveTowardWithAvoidance(_investigateTarget, patrolSpeed * (Alarm ? AlarmPatrol : 1.18f));
                 return;
             }
 
@@ -249,7 +269,7 @@ namespace HarputEscape
         {
             if (_player == null) return;
             Vector3 target = new Vector3(_player.Position.x, transform.position.y, _player.Position.z);
-            MoveTowardWithAvoidance(target, chaseSpeed);
+            MoveTowardWithAvoidance(target, Alarm ? Mathf.Max(chaseSpeed, AlarmChaseSpeed) : chaseSpeed);
         }
 
         private void MoveTowardWithAvoidance(Vector3 target, float speed)

@@ -118,7 +118,8 @@ namespace HarputEscape
             if (_hudRoot.activeSelf)
             {
                 _levelText.text = gm.CurrentLevelName;
-                _keysText.text = $"Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}";
+                _keysText.text = $"Anahtar: {gm.KeysCollected}/{gm.totalKeysRequired}" + (gm.IsAlarm ? "  ALARM!" : "");
+                _keysText.color = gm.IsAlarm ? Color.Lerp(new Color(1f, 0.30f, 0.24f), new Color(0.98f, 0.85f, 0.45f), Mathf.PingPong(Time.time * 1.6f, 1f)) : new Color(0.98f, 0.85f, 0.45f);
 
                 int sec = Mathf.CeilToInt(gm.RemainingTime);
                 _timerText.text = $"Gölge Süresi: {sec / 60:00}:{sec % 60:00}";
@@ -155,7 +156,7 @@ namespace HarputEscape
                     }
                     else
                     {
-                        _sunBadge.text = "[GÖLGEDE]";
+                        _sunBadge.text = gm.IsInMinareShadow ? "[MİNARE GÖLGESİ]" : "[GÖLGEDE]";
                         _sunBadge.color = new Color(0.76f, 0.84f, 0.98f);
                     }
                 }
@@ -190,6 +191,8 @@ namespace HarputEscape
                         _vignette.color = new Color(0.08f, 0.18f, 0.30f, 0.16f);
                     else if (gm.IsPlayerHidden || gm.IsCloaked)
                         _vignette.color = new Color(0.05f, 0.16f, 0.22f, 0.28f);
+                    else if (gm.IsAlarm) // red pulse in time with the bells
+                        _vignette.color = new Color(0.75f, 0.08f, 0.04f, 0.03f + 0.09f * Mathf.Pow(1f - Mathf.Repeat(Time.time / 0.75f, 1f), 2f));
                     else
                         _vignette.color = new Color(0f, 0f, 0f, 0f);
                 }
@@ -368,12 +371,12 @@ namespace HarputEscape
                 new Vector2(0.61f, 0f), new Vector2(0.84f, 0.50f), Vector2.zero, new Vector2(-10, 2), new Color(0.86f, 0.88f, 0.94f));
 
             var muteBtn = CreateButton(_hudRoot.transform, "SES: AÇIK",
-                new Vector2(0.85f, 0.915f), new Vector2(0.935f, 0.985f),
+                new Vector2(0.835f, 0.915f), new Vector2(0.912f, 0.985f),
                 new Color(0.14f, 0.20f, 0.34f), ToggleMuteFromUI, 14);
             _muteBtnText = muteBtn.GetComponentInChildren<Text>();
 
             CreateButton(_hudRoot.transform, "DURAKLAT",
-                new Vector2(0.94f, 0.915f), new Vector2(0.992f, 0.985f),
+                new Vector2(0.917f, 0.915f), new Vector2(0.992f, 0.985f),
                 new Color(0.24f, 0.18f, 0.16f), () => GameManager.Instance?.TogglePause(), 13);
 
             var bottomHint = CreatePanel(_hudRoot.transform, "ControlsBar",
@@ -433,7 +436,7 @@ namespace HarputEscape
                 new Vector2(0.035f, 0.10f), new Vector2(0.45f, 0.90f), Vector2.zero, Vector2.zero,
                 new Color(0.04f, 0.07f, 0.16f, 0.94f), new Color(0.92f, 0.66f, 0.22f, 0.90f));
 
-            CreateText(leftCard.transform, "EĞRİ MİNARE'NİN\nGÖLGESİ", 36, TextAnchor.MiddleLeft,
+            CreateText(leftCard.transform, "EĞİK MİNARENİN\nGÖLGESİ", 36, TextAnchor.MiddleLeft,
                 new Vector2(0.08f, 0.68f), new Vector2(0.94f, 0.93f), Vector2.zero, Vector2.zero, new Color(1f, 0.84f, 0.38f));
             CreateText(leftCard.transform, "HARPUT KALESİ'NDEN KAÇIŞ  •  SÜT KALESİ", 15, TextAnchor.MiddleLeft,
                 new Vector2(0.08f, 0.59f), new Vector2(0.94f, 0.67f), Vector2.zero, Vector2.zero, new Color(0.86f, 0.78f, 0.58f));

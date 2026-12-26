@@ -6,8 +6,8 @@ using UnityEngine.UI;
 namespace HarputEscape
 {
     /// <summary>
-    /// Final cinematic (05_Final): the fugitive slips out of the garden gate, the guards pour out behind,
-    /// and Belek Gazi arrives. Space / Enter / click skips. Always ends on the victory screen.
+    /// Final cinematic (05_Final): the guards and Belek Gazi pour out of the castle while the fugitive
+    /// runs down Harput mountain. Space / Enter / click skips. Always ends on the victory screen.
     /// Edit the lines and timings in Play() to change how the story continues.
     /// </summary>
     public class CinematicDirector : MonoBehaviour
@@ -18,12 +18,14 @@ namespace HarputEscape
         public CharacterAnimator[] guards;
         public Vector3[] guardMarks;
         public Vector3 heroStop = new Vector3(0f, 0f, 21f);
-        public Vector3 belekMark = new Vector3(0f, 0f, 11f);
+        public Vector3 belekMark = new Vector3(0f, 0f, 20.6f);
+        public Vector3[] heroPath;
 
         private Text _speaker;
         private Text _line;
         private bool _done;
         private float _age;
+        private float _run;
 
         private void Start()
         {
@@ -63,50 +65,80 @@ namespace HarputEscape
             StartCoroutine(Move(hero, heroStop, 5.0f, false));
             yield return Shot(new Vector3(3.4f, 1.7f, 12.5f), new Vector3(2.4f, 1.9f, 25.5f), () => hero.transform.position + Vector3.up * 1.2f, 4.4f);
 
-            // 2) The horn: the fugitive stops at the cliff and turns around
+            // 2) The horn: the fugitive stops at the edge of the terrace and looks back
             AudioManager.Instance?.PlayHorn();
-            Say("", "Boru sesi! Kale uyandı.");
-            StartCoroutine(Turn(hero.transform, 180f, 0.9f));
-            yield return Shot(new Vector3(1.7f, 1.8f, 17.2f), new Vector3(1.2f, 1.75f, 18.2f), () => hero.transform.position + Vector3.up * 1.45f, 2.8f);
+            Say("", "Boru sesi! Bütün kale peşinde.");
+            StartCoroutine(Turn(hero.transform, 180f, 0.7f));
+            yield return Shot(new Vector3(1.7f, 1.8f, 17.2f), new Vector3(1.2f, 1.75f, 18.2f), () => hero.transform.position + Vector3.up * 1.45f, 2.2f);
 
-            // 3) Guards rush out and form a half circle
+            // 3) Guards rush out of the castle while the fugitive takes off down the mountain
             AudioManager.Instance?.PlayDoorOpen();
-            Say("Muhafızlar", "İşte orada! Sarın etrafını!");
+            Say("Muhafızlar", "İşte orada! Yakalayın!");
             for (int i = 0; i < guards.Length; i++)
             {
                 guards[i].gameObject.SetActive(true);
-                StartCoroutine(Move(guards[i], guardMarks[i], 5.2f, true, i * 0.35f));
+                StartCoroutine(Move(guards[i], guardMarks[i], 5.0f, true, i * 0.3f));
             }
-            yield return Shot(new Vector3(-6.5f, 3.4f, 21.5f), new Vector3(-4.2f, 2.6f, 20.5f), () => new Vector3(0f, 1.2f, 7f), 5.0f);
+            StartCoroutine(RunDownhill(1.3f));
+            yield return Shot(new Vector3(-6.0f, 3.0f, 28.0f), new Vector3(-5.0f, 2.4f, 27.0f), () => new Vector3(-0.5f, 1.0f, 12f), 4.0f);
 
-            // 4) Belek Gazi walks through the gate
+            // 4) Running down Harput mountain, the castle and Eğri Minare high above
+            belek.gameObject.SetActive(true);
+            StartCoroutine(Move(belek, belekMark, 3.0f, false));
+            Say("", "Harput Dağı'ndan aşağı! Arkana bakma!");
+            _run = 9f;
+            yield return Shot(new Vector3(3.2f, 2.6f, 7.5f), new Vector3(-2.2f, 2.9f, 8.5f), () => hero.transform.position + Vector3.up * 2.4f, 4.6f, hero.transform);
+
+            // 5) Belek Gazi walks out through the gate
             AudioManager.Instance?.PlayHorn();
             Say("Muhafızlar", "Yol açın! Belek Gazi geliyor!");
-            belek.gameObject.SetActive(true);
-            StartCoroutine(Move(belek, belekMark, 2.3f, false));
-            yield return Shot(new Vector3(1.6f, 0.7f, 15.2f), new Vector3(1.0f, 0.9f, 14.6f), () => belek.transform.position + Vector3.up * 1.7f, 5.4f);
+            yield return Shot(new Vector3(1.8f, 0.8f, 21.6f), new Vector3(1.4f, 1.0f, 21.2f), () => belek.transform.position + Vector3.up * 1.6f, 3.4f);
 
-            // 5) Face to face. The first line depends on how quietly the player escaped
+            // 6) He watches from the edge. The line depends on how quietly the player escaped
             Say("Belek Gazi", wasSilent
-                ? "Üç anahtar taşıdın, tek bir şıngırtı duymadık. Sen sıradan bir kaçak değilsin."
-                : "Anahtarlarının şıngırtısı bütün kaleyi uyandırdı. Yine de buraya kadar geldin.");
-            yield return Shot(new Vector3(3.0f, 2.1f, 13.4f), new Vector3(2.6f, 2.1f, 13.0f), () => belek.transform.position + Vector3.up * 2.0f, 4.8f);
+                ? "Çanlar çalarken bile tek bir şıngırtı duymadık. Sen sıradan bir kaçak değilsin."
+                : "Anahtarlarının şıngırtısı bütün kaleyi uyandırdı. Yine de elimizden kaçtın.");
+            _run = 9f;
+            yield return Shot(new Vector3(2.6f, 5.6f, 16.0f), new Vector3(2.0f, 6.2f, 17.4f), () => new Vector3(-0.3f, -7.0f, 40f), 5.2f);
 
-            Say("Belek Gazi", "Peki şimdi... nereye kaçacaksın?");
-            yield return Shot(new Vector3(-1.5f, 1.9f, 18.0f), new Vector3(-1.1f, 1.8f, 18.7f), () => hero.transform.position + Vector3.up * 1.5f, 3.4f);
-
-            // 6) Wide sunrise shot with Eğri Minare
-            Say("", "Şafak söktü. Eğri Minare'nin gölgesi çekildi.");
-            yield return Shot(new Vector3(-11f, 5.5f, 31f), new Vector3(-13f, 8.0f, 34f), () => new Vector3(3f, 3.0f, 10f), 4.6f);
+            // 7) From the valley: the mountain, the castle and the minaret at sunrise
+            Say("", "Şafak söktü. Eğri Minare'nin gölgesi çekildi, Harput Kalesi geride kaldı.");
+            _run = 25f;
+            yield return Shot(new Vector3(-6.5f, -13.0f, 74f), new Vector3(-8.0f, -11.5f, 78f), () => Vector3.Lerp(hero.transform.position, new Vector3(4f, 4f, 0f), 0.35f), 5.2f);
             Finish();
         }
 
-        private IEnumerator Shot(Vector3 from, Vector3 to, System.Func<Vector3> lookAt, float duration)
+        /// <summary>Follows heroPath at a sprint; _run is the distance covered, so a cut can move the runner along.</summary>
+        private IEnumerator RunDownhill(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            _run = 0f;
+            Transform tr = hero.transform;
+            while (true)
+            {
+                _run += 6.2f * Time.deltaTime;
+                float left = _run;
+                for (int i = 0; i + 1 < heroPath.Length; i++)
+                {
+                    Vector3 leg = heroPath[i + 1] - heroPath[i];
+                    if (left > leg.magnitude && i + 2 < heroPath.Length) { left -= leg.magnitude; continue; }
+                    tr.position = heroPath[i] + leg.normalized * Mathf.Min(left, leg.magnitude);
+                    // Lean with the slope, so the feet land on it
+                    float pitch = Mathf.Atan2(-leg.y, new Vector2(leg.x, leg.z).magnitude) * Mathf.Rad2Deg * 0.75f;
+                    Quaternion want = Quaternion.LookRotation(new Vector3(leg.x, 0f, leg.z)) * Quaternion.Euler(pitch, 0f, 0f);
+                    tr.rotation = Quaternion.Slerp(tr.rotation, want, 1f - Mathf.Exp(-7f * Time.deltaTime));
+                    break;
+                }
+                yield return null;
+            }
+        }
+
+        private IEnumerator Shot(Vector3 from, Vector3 to, System.Func<Vector3> lookAt, float duration, Transform follow = null)
         {
             for (float t = 0f; t < duration; t += Time.deltaTime)
             {
                 float u = Mathf.SmoothStep(0f, 1f, t / duration);
-                cam.transform.position = Vector3.Lerp(from, to, u);
+                cam.transform.position = Vector3.Lerp(from, to, u) + (follow != null ? follow.position : Vector3.zero);
                 cam.transform.LookAt(lookAt());
                 yield return null;
             }
@@ -130,7 +162,7 @@ namespace HarputEscape
             if (actor == hero) yield break;
             for (float t = 0f; t < 0.6f; t += Time.deltaTime)
             {
-                Vector3 toHero = heroStop - tr.position;
+                Vector3 toHero = heroStop + Vector3.forward * 20f - tr.position;
                 toHero.y = 0f;
                 tr.rotation = Quaternion.Slerp(tr.rotation, Quaternion.LookRotation(toHero), Time.deltaTime * 8f);
                 yield return null;

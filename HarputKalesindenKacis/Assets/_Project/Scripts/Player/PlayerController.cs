@@ -16,10 +16,10 @@ namespace HarputEscape
 
         [Header("Follow-Cam TPS (tracks character heading!)")]
         public Transform followCamera;
-        public float cameraDistance = 4.6f;
+        public float cameraDistance = 5.4f;
         public float minDistance = 2.4f;
         public float maxDistance = 7.8f;
-        public float cameraHeight = 2.15f;
+        public float cameraHeight = 1.80f;
         public float shoulderOffset = 0.44f;
         public float mouseSensitivity = 0.18f;
         public float pitchMin = -16f;
@@ -59,7 +59,7 @@ namespace HarputEscape
             _cc = GetComponent<CharacterController>();
             _anim = GetComponent<CharacterAnimator>();
             _shadow = GetComponent<ShadowExposure>();
-            _renderers = GetComponentsInChildren<Renderer>();
+            _renderers = GetComponentsInChildren<Renderer>(true); // the belt keys start inactive
             _baseColors = new Color[_renderers.Length];
             for (int i = 0; i < _renderers.Length; i++)
             {
@@ -117,6 +117,8 @@ namespace HarputEscape
             _cc.enabled = true;
         }
 
+        public void PlayReach() => _anim?.TriggerReach();
+
         public void TriggerMicroShake(float duration = 0.16f)
         {
             _shakeTimer = Mathf.Max(_shakeTimer, duration);
@@ -125,6 +127,7 @@ namespace HarputEscape
         private void Update()
         {
             GameState curState = GameManager.Instance != null ? GameManager.Instance.State : GameState.Playing;
+            if (_anim != null) _anim.IsCaught = curState == GameState.Lost;
             if (curState != GameState.Playing)
             {
                 _lastObservedState = curState;
@@ -143,7 +146,10 @@ namespace HarputEscape
             }
 
             if (_shadow != null && GameManager.Instance != null)
+            {
                 GameManager.Instance.IsPlayerInSunlight = _shadow.IsInSunlight && !IsHidden;
+                GameManager.Instance.IsInMinareShadow = _shadow.IsInMinareShadow;
+            }
 
             HandleCameraInput();
 
@@ -238,7 +244,7 @@ namespace HarputEscape
                 _stepTimer -= Time.deltaTime;
                 if (_stepTimer <= 0f)
                 {
-                    _stepTimer = IsCrouching ? 0.48f : 0.32f;
+                    _stepTimer = _anim != null ? _anim.StepInterval : IsCrouching ? 0.48f : 0.32f; // sound matches the feet
                     AudioManager.Instance?.PlayFootstep(IsCrouching);
                     if (!IsCrouching)
                     {
@@ -420,7 +426,7 @@ namespace HarputEscape
             _camYaw = Mathf.LerpAngle(_camYaw, targetYaw, Time.deltaTime * cameraFollowSmooth);
 
             Quaternion orbit = Quaternion.Euler(_pitch, _camYaw, 0f);
-            float crouchDrop = IsCrouching ? 0.42f : 0f;
+            float crouchDrop = IsCrouching ? 0.15f : 0f;
             Vector3 pivot = transform.position + Vector3.up * (cameraHeight - crouchDrop) + (Quaternion.Euler(0f, _camYaw, 0f) * Vector3.right * shoulderOffset);
             Vector3 backDir = orbit * Vector3.back;
             float targetDist = cameraDistance;

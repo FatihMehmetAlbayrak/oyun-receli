@@ -14,6 +14,9 @@ namespace HarputEscape
         private AudioSource _jingle;
         private AudioClip[] _jingleClips;
         private AudioClip _hornClip;
+        private AudioClip _bellClip;
+        private AudioSource _bell;
+        private AudioClip _waterClip;
         private AudioClip _keyClip;
         private AudioClip _stoneClip;
         private AudioClip _alertClip;
@@ -55,6 +58,12 @@ namespace HarputEscape
             _jingle.playOnAwake = false;
             _jingleClips = new[] { CreateJingle(1), CreateJingle(2), CreateJingle(3) };
             _hornClip = CreateHorn();
+            _bellClip = CreateBell();
+            _bell = gameObject.AddComponent<AudioSource>();
+            _bell.clip = _bellClip;
+            _bell.loop = true;
+            _bell.playOnAwake = false;
+            _bell.volume = 0f;
 
             _keyClip = CreateChime(new[] { 587f, 880f, 1175f }, 0.14f);
             _stoneClip = CreateNoiseBurst(0.08f, 1300f);
@@ -74,6 +83,47 @@ namespace HarputEscape
             _music.Play();
         }
 
+        // Alarm bells fade in with the 3rd key, get quieter once the player knows, and stop with the level
+        private void Update()
+        {
+            bool alarm = GameManager.Instance != null && GameManager.Instance.IsAlarm;
+            if (alarm && !_bell.isPlaying)
+            {
+                _bell.volume = 0.34f;
+                _bell.Play();
+            }
+            _bell.volume = Mathf.MoveTowards(_bell.volume, alarm ? 0.15f : 0f, Time.unscaledDeltaTime * (alarm ? 0.03f : 0.5f));
+            if (!alarm && _bell.isPlaying && _bell.volume <= 0f) _bell.Stop();
+            _music.pitch = Mathf.MoveTowards(_music.pitch, alarm ? 1.25f : 1f, Time.unscaledDeltaTime * 0.3f);
+        }
+
+        /// <summary>Two alternating bronze strikes with inharmonic partials; the tails wrap round so the loop is seamless.</summary>
+        private static AudioClip CreateBell()
+        {
+            const int sr = 22050;
+            int total = (int)(sr * 1.5f);
+            var data = new float[total];
+            float[] ratio = { 0.5f, 1f, 1.19f, 1.5f, 2f, 2.67f, 4.1f };
+            float[] amp = { 0.30f, 0.34f, 0.22f, 0.14f, 0.24f, 0.10f, 0.07f };
+            for (int hit = 0; hit < 2; hit++)
+            {
+                int start = hit * total / 2;
+                float f = hit == 0 ? 392f : 330f;
+                for (int i = 0; i < total * 2; i++)
+                {
+                    float t = (float)i / sr;
+                    float v = 0f;
+                    for (int k = 0; k < ratio.Length; k++)
+                        v += Mathf.Sin(2f * Mathf.PI * f * ratio[k] * t) * amp[k] * Mathf.Exp(-t * (1.4f + ratio[k] * 1.1f));
+                    data[(start + i) % total] += v * Mathf.Clamp01(t / 0.003f) * 0.6f;
+                }
+            }
+            for (int i = 0; i < total; i++) data[i] = Mathf.Clamp(data[i], -0.95f, 0.95f);
+            var clip = AudioClip.Create("bell", total, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         public void ToggleMute()
         {
             IsMuted = !IsMuted;
@@ -90,6 +140,41 @@ namespace HarputEscape
                 _ambience.volume = levelNumber == 1 ? 0.18f : (levelNumber == 3 ? 0.24f : 0.13f);
                 _ambience.Play();
             }
+        }
+
+        /// <summary>Looping 3D fountain sound, destroyed together with its level.</summary>
+        public void PlayWaterAt(GameObject target)
+        {
+            if (_waterClip == null) _waterClip = CreateWater();
+            var src = target.AddComponent<AudioSource>();
+            src.clip = _waterClip;
+            src.loop = true;
+            src.volume = 0.30f;
+            src.spatialBlend = 1f;
+            src.minDistance = 5f;
+            src.maxDistance = 26f;
+            src.Play();
+        }
+
+        private static AudioClip CreateWater()
+        {
+            const int rate = 22050, len = rate * 3, fade = rate / 4;
+            var raw = new float[len + fade];
+            var rng = new System.Random(7);
+            float low = 0f, slow = 0f;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float n = (float)rng.NextDouble() * 2f - 1f;
+                low += (n - low) * 0.32f;
+                slow += (n - slow) * 0.03f;
+                raw[i] = (low - slow) * 0.55f;
+            }
+            var data = new float[len];
+            for (int i = 0; i < len; i++)
+                data[i] = i < fade ? Mathf.Lerp(raw[len + i], raw[i], (float)i / fade) : raw[i]; // seamless loop
+            var clip = AudioClip.Create("Water", len, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         public void PlayKeyPickup() => Play(_keyClip);

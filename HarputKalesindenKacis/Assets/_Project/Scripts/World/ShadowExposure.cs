@@ -7,9 +7,12 @@ namespace HarputEscape
         public bool activeOnThisLevel;
         public Light sunLight;
         public bool IsInSunlight { get; private set; }
+        public bool IsInMinareShadow { get; private set; }
+        private SundialShadowBeam _beam;
 
         private void Start()
         {
+            _beam = FindAnyObjectByType<SundialShadowBeam>();
             if (sunLight == null)
             {
                 foreach (var lt in FindObjectsByType<Light>())
@@ -25,7 +28,8 @@ namespace HarputEscape
 
         private void Update()
         {
-            if (!activeOnThisLevel || sunLight == null)
+            IsInMinareShadow = _beam != null && _beam.Contains(transform.position);
+            if (!activeOnThisLevel || sunLight == null || IsInMinareShadow)
             {
                 IsInSunlight = false;
                 return;

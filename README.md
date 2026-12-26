@@ -1,4 +1,4 @@
-# Eğri Minare'nin Gölgesi — Harput Kalesi'nden Kaçış
+# Eğik Minarenin Gölgesi — Harput Kalesi'nden Kaçış
 
 > **Harput (Süt Kalesi) · Dev Güneş Saati** — Tarayıcıda oynanan, 3 anahtarlı, 4 oynanabilir bölüm ve sinematik finalden oluşan, yaklaşık 5 dakikalık 3D gizlilik/kaçış oyunu.
 
@@ -11,10 +11,10 @@ Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce k
 | Sahne | Bölüm | Amaç |
 | :--- | :--- | :--- |
 | `00_MainMenu` | **Başlangıç** | Hikâye özeti, kontroller ve oyunu başlatma |
-| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç (ya da süt harçlı çatlaktan sız), **Yaşlı Usta**'yı dinle ve **1. Anahtar**'ı bul |
+| `01_Zindan` | **1. Zindan** | Hücre kilidini `[E]` ile aç (ya da süt harçlı çatlaktan sız), zindandaki **Kral II. Baudouin**'i dinle ve **1. Anahtar**'ı bul |
 | `02_KaleIci` | **2. Kale İçi** | Saat Kulesi şalterini indir, fıçılarda saklan, `[F]` zaman geçitlerini kullan ve Meteris Kapısı için **2. Anahtar**'ı al |
-| `03_Surlar` | **3. Surlar** | Dev **Eğri Minare** gölgesi (`SundialShadowBeam`) Kayıp Kapı'dan çekilmeden **3. Anahtar**'ı al. Muhafızlar burada sese daha duyarlı |
-| `04_KaleBahcesi` | **4. Kale Bahçesi** | Üç anahtar cebinde şıngırdarken çit labirentinden `[Shift]` ile sessizce geç |
+| `03_Surlar` | **3. Surlar** | Dev **Eğri Minare** gölgesi (`SundialShadowBeam`) Kayıp Kapı'dan çekilmeden **3. Anahtar**'ı al. Burç kapısını şalterle aç ya da `[F]` ile yıkık duvardan geç. Muhafızlar burada sese daha duyarlı |
+| `04_KaleBahcesi` | **4. Kale Bahçesi** | Üç anahtar cebinde şıngırdarken çit labirentinden `[Shift]` ile sessizce geç. Çeşmenin vanasını açıp sesi gizle ya da süt harçlı çatlaktan sız |
 | `05_Final` | **5. Final (sinematik)** | Kaçış, muhafızlar ve Belek Gazi. `Boşluk` ile geçilir |
 
 - **Kazanma:** 3 anahtarı toplayıp gün doğumu sayacı (`05:30`) bitmeden 4. bölümdeki Bahçe Kapısı'na ulaşmak.
@@ -24,8 +24,11 @@ Harput'un **Eğri Minare**'si kaza eseri eğilmedi — o, yüzlerce yıl önce k
 
 ## Öne Çıkan Mekanikler & Harput Öğeleri
 
-- **Eğri Minare Güneş Saati (`SundialShadowBeam`):** 3. bölüm ufkunda yer alan Eğri Minare'nin gölgesi süre ilerledikçe Kayıp Kapı üzerinde canlı olarak kayar; ibadet yeri olarak içine girilmez ve dövüş içermez.
+- **Sürpriz kural, "Kale uyandı" (`GameManager.RaiseAlarm`):** 3. anahtar alınınca boru öter, çanlar çalar. Muhafızların devriyesi %35 hızlanır, kovalamaları da hızlanır. Alarm Kale Bahçesi boyunca sürer.
+- **Eğri Minare Güneş Saati (`SundialShadowBeam`):** 3. bölüm ufkunda yer alan Eğri Minare'nin gölgesi süre ilerledikçe Kayıp Kapı üzerinde canlı olarak kayar. Nöbetçiler bu gölgede duran oyuncuyu ancak yakınına gelince fark eder. Minare bir ibadet yeridir: içine girilmez, çevresinde dövüş olmaz.
 - **Şıngırdayan Anahtarlar (`FootstepNoiseRadius`):** Toplanan her anahtar koşarken daha uzaktan duyulur; `Shift` ile yavaş yürüyünce ses çıkmaz. Sol alttaki gösterge sesin kaç metreden duyulduğunu yazar. Araya giren duvar sesi azaltır.
+- **Bahçe Çeşmesi (`InteractType.FountainValve`):** Vana açılınca su sesi, çeşmenin 10 metre çevresinde şıngırtının duyulduğu uzaklığı yarıya indirir.
+- **Yürüyüş Animasyonu (`CharacterAnimator`):** Ayaklar ters kinematikle yere basar, adım sesleri adımlarla eşleşir. Toplanan anahtarlar kaçağın kemerinde sallanır.
 - **Zaman Çırası — `1122 ↔ Bugün` (`[F]`, `EraObject`):** Sağlam kale duvarları ile harap olmuş geçitler arasında geçiş yapıp taktiksel kestirmeler açabilirsin.
 - **Süt Kalesi Çatlakları (`InteractableProp.MilkPassage`):** Efsaneye göre harcı sütle yoğrulan duvarların zayıf noktalarından `[E]` ile sessizce sız.
 - **Şafak & Gölge Gizliliği (`DawnLighting`, `ShadowExposure`):** Süre ilerledikçe gün doğar; gölgelerde görünürlüğün azalırken açık gün ışığında fark edilme riskin artar.

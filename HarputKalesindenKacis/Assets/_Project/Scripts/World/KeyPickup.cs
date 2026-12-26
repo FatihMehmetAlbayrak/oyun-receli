@@ -46,9 +46,11 @@ namespace HarputEscape
                 if (autoCollectOnTouch || pressE)
                 {
                     _collected = true;
+                    _player.PlayReach();
                     _player.TriggerMicroShake(0.12f);
                     // Collect key BEFORE visual burst so an effect failure can never block progression
                     GameManager.Instance?.CollectKey(keyNumber);
+                    GameManager.Instance?.RaiseAlarm(transform.position);
                     SpawnGoldBurst(transform.position);
                     Destroy(gameObject);
                 }

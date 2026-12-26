@@ -37,6 +37,8 @@ namespace HarputEscape
         public bool IsCloaked => CloakRemaining > 0f;
         public bool IsPlayerHidden { get; set; }
         public bool IsPlayerInSunlight { get; set; }
+        /// <summary>Standing inside the shadow Eğri Minare casts on Surlar: harder to see.</summary>
+        public bool IsInMinareShadow { get; set; }
         public bool IsBeingChased { get; private set; }
         public bool IsEraToday { get; private set; }
         public float EraCooldownRemaining { get; private set; }
@@ -48,6 +50,10 @@ namespace HarputEscape
         public bool SwitchActivatedThisLevel { get; private set; }
         public bool CanRetryLevel => State == GameState.Lost && RemainingTime > 5f && CurrentLevelNumber >= 1;
 
+        /// <summary>From the 3rd key to the garden gate: bells ring, guards move faster and notice more.</summary>
+        public bool IsAlarm => State == GameState.Playing && KeysCollected >= totalKeysRequired;
+
+        public event Action<Vector3> OnAlarmRaised;
         public event Action OnStateChanged;
         public event Action<string, float> OnBannerRequested;
         public event Action<Vector3, float> OnDistractionSound;
@@ -60,6 +66,8 @@ namespace HarputEscape
         private float _alertThisFrame;
         private bool _chasedThisFrame;
         private float _noiseHold;
+        private Vector3 _noiseMaskCenter;
+        private float _noiseMaskRadius;
         private float _promptClearTimer;
         private float _fadeTarget;
         private float _levelStartTime = 330f;
@@ -105,6 +113,8 @@ namespace HarputEscape
             IsPlayerHidden = false;
             IsPlayerInSunlight = false;
             SwitchActivatedThisLevel = false;
+            IsInMinareShadow = false;
+            _noiseMaskRadius = 0f;
             ActiveInteractPrompt = "";
             FadeAlpha = 1f;
             _fadeTarget = 0f;
@@ -146,9 +156,9 @@ namespace HarputEscape
             switch (idx)
             {
                 case 0: return "1. Zindan: Eğri Minare'nin gölgesi çekilmeden 1. Anahtar'ı bul! [E: Kilidi Aç | Q: Pelerin]";
-                case 1: return "2. Kale İçi: Şalteri indir, fıçılarda saklan ve [F] ile zaman geçitlerini aç, 2. Anahtar'ı al!";
-                case 2: return "3. Surlar: Muhafızlar burada tetikte, anahtar şıngırtısını duyarlar! [Shift] ile yürü, 3. Anahtar'ı al.";
-                case 3: return "4. Kale Bahçesi: Üç anahtar da cebinde şıngırdıyor. [Shift] ile sessizce bahçe kapısına ulaş!";
+                case 1: return "2. Kale İçi: Şalteri bul, fıçılarda saklan ve [F] ile zaman geçitlerini aç, 2. Anahtar'ı al!";
+                case 2: return "3. Surlar: Muhafızlar şıngırtıyı duyar, [Shift] ile yürü! Şalteri indir ya da [F] ile geç, 3. Anahtar'ı al.";
+                case 3: return "4. Kale Bahçesi: Kale alarmda, muhafızlar hızlı! [Shift] ile yürü, çeşmeyi açarsan su sesi seni gizler.";
                 default: return "";
             }
         }
@@ -319,6 +329,15 @@ namespace HarputEscape
             OnStateChanged?.Invoke();
         }
 
+        /// <summary>The last key was taken here: every guard comes to look.</summary>
+        public void RaiseAlarm(Vector3 position)
+        {
+            if (!IsAlarm) return;
+            AudioManager.Instance?.PlayHorn();
+            ShowBanner("ÇANLAR ÇALIYOR! Muhafızlar hızlandı ve buraya geliyor. Saklan ya da kapıya koş!", 5f);
+            OnAlarmRaised?.Invoke(position);
+        }
+
         public void LoadNextLevelOrWin()
         {
             if (CurrentLevelNumber < LevelScenes.Length)
@@ -392,8 +411,23 @@ namespace HarputEscape
         /// <summary>Radius of the noise the player is making right now (0 = silent).</summary>
         public float NoiseRadius { get; private set; }
 
+        /// <summary>Running water: inside this circle the player's noise carries only half as far.</summary>
+        public void SetNoiseMask(Vector3 center, float radius)
+        {
+            _noiseMaskCenter = center;
+            _noiseMaskRadius = radius;
+        }
+
+        public bool IsNoiseMasked(Vector3 position)
+        {
+            Vector3 d = position - _noiseMaskCenter;
+            d.y = 0f;
+            return _noiseMaskRadius > 0f && d.magnitude <= _noiseMaskRadius;
+        }
+
         public void EmitFootstepNoise(Vector3 position, float radius)
         {
+            if (IsNoiseMasked(position)) radius *= 0.5f;
             NoiseRadius = radius;
             _noiseHold = 0.42f;
             OnFootstepNoise?.Invoke(position, radius);

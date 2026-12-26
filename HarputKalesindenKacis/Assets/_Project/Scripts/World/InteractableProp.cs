@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace HarputEscape
 {
-    public enum InteractType { LoreHint, SwitchLever, CellPicklock, EscapeRaft, MilkPassage }
+    public enum InteractType { LoreHint, SwitchLever, CellPicklock, MilkPassage, FountainValve }
 
     public class InteractableProp : MonoBehaviour
     {
@@ -17,6 +17,8 @@ namespace HarputEscape
         public Transform passagePointA;
         public Transform passagePointB;
         public bool oneShot = false;
+        public GameObject activateOnUse;      // FountainValve: water jets
+        public float noiseMaskRadius = 0f;    // FountainValve: area where the water covers footsteps
 
         private bool _used;
         private PlayerController _player;
@@ -54,6 +56,7 @@ namespace HarputEscape
         {
             if (type != InteractType.MilkPassage)
                 _used = true;
+            _player?.PlayReach();
 
             switch (type)
             {
@@ -90,8 +93,16 @@ namespace HarputEscape
                         GameManager.Instance?.ShowBanner(string.IsNullOrEmpty(messageText) ? "Süt harçlı çatlaktan sessizce sızdın!" : messageText, 3.2f);
                     }
                     break;
-                case InteractType.EscapeRaft:
-                    GameManager.Instance?.ShowBanner(messageText, 4f);
+                case InteractType.FountainValve:
+                    AudioManager.Instance?.PlayDoorOpen();
+                    if (leverPivot != null) leverPivot.localRotation = Quaternion.Euler(42f, 0f, 0f);
+                    if (activateOnUse != null)
+                    {
+                        activateOnUse.SetActive(true);
+                        GameManager.Instance?.SetNoiseMask(activateOnUse.transform.position, noiseMaskRadius);
+                        AudioManager.Instance?.PlayWaterAt(activateOnUse);
+                    }
+                    GameManager.Instance?.ShowBanner(messageText, 4.5f);
                     break;
             }
         }

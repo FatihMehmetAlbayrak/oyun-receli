@@ -19,6 +19,14 @@ namespace HarputEscape
             if (beamRenderer == null) beamRenderer = GetComponentInChildren<Renderer>();
         }
 
+        /// <summary>True while a point on the wall walk lies inside the drawn shadow strip.</summary>
+        public bool Contains(Vector3 worldPos)
+        {
+            if (beamRenderer == null) return false;
+            Vector3 p = beamRenderer.transform.InverseTransformPoint(worldPos);
+            return Mathf.Abs(p.x) <= 0.5f && Mathf.Abs(p.z) <= 0.5f;
+        }
+
         private void Update()
         {
             float p = GameManager.Instance != null ? GameManager.Instance.DawnProgress : 0f;
