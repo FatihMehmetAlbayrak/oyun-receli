@@ -91,6 +91,12 @@ namespace HarputEscape.EditorTools
             sh.shapeType = ParticleSystemShapeType.Cone;
             sh.angle = 18f;
             sh.radius = 0.08f;
+            var psr = fxGo.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                var pMat = Mat("FireParticleURP", new Color(1f, 0.62f, 0.16f), new Color(2.2f, 1.0f, 0.18f), 0f);
+                psr.sharedMaterial = pMat;
+            }
             fxGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
 
             var fl = root.AddComponent<TorchFlicker>();

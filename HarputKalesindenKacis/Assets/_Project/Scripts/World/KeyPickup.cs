@@ -59,6 +59,7 @@ namespace HarputEscape
             var go = new GameObject("KeyBurst");
             go.transform.position = pos;
             var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.duration = 0.4f;
             main.startLifetime = 0.55f;
@@ -72,6 +73,13 @@ namespace HarputEscape
             var sh = ps.shape;
             sh.shapeType = ParticleSystemShapeType.Sphere;
             sh.radius = 0.25f;
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                var pMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                pMat.SetColor("_BaseColor", new Color(1f, 0.86f, 0.28f));
+                psr.material = pMat;
+            }
             ps.Play();
             Destroy(go, 1.5f);
         }

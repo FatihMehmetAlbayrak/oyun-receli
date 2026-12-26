@@ -7,23 +7,23 @@ namespace HarputEscape
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController : MonoBehaviour
     {
-        [Header("Movement")]
+        [Header("Movement & Heading")]
         public float walkSpeed = 5.4f;
         public float crouchSpeed = 3.0f;
-        public float turnSpeed = 14f;
+        public float turnRateDegrees = 132f; // Smooth A/D turn speed when cursor isn't locked
         public float gravity = -20f;
 
-        [Header("TPS Over-the-Shoulder Camera")]
+        [Header("Follow-Cam TPS (tracks character heading!)")]
         public Transform followCamera;
-        public float cameraDistance = 5.2f;
-        public float minDistance = 2.6f;
-        public float maxDistance = 8.2f;
-        public float cameraHeight = 2.35f;
-        public float shoulderOffset = 0.52f;
+        public float cameraDistance = 4.6f;
+        public float minDistance = 2.4f;
+        public float maxDistance = 7.8f;
+        public float cameraHeight = 2.15f;
+        public float shoulderOffset = 0.44f;
         public float mouseSensitivity = 0.18f;
-        public float pitchMin = -18f;
-        public float pitchMax = 48f;
-        public float cameraSmooth = 14f;
+        public float pitchMin = -16f;
+        public float pitchMax = 42f;
+        public float cameraFollowSmooth = 9.5f;
 
         [Header("Distraction Stone")]
         public float maxThrowDistance = 14f;
@@ -43,8 +43,9 @@ namespace HarputEscape
         private Renderer[] _renderers;
         private Color[] _baseColors;
         private float _shakeTimer;
-        private float _yaw;
-        private float _pitch = 16f;
+        private float _camYaw;
+        private float _pitch = 13f;
+        private float _freeLookOffset;
 
         private void Awake()
         {
@@ -60,7 +61,7 @@ namespace HarputEscape
             }
             if (followCamera == null && Camera.main != null)
                 followCamera = Camera.main.transform;
-            _yaw = transform.eulerAngles.y;
+            _camYaw = transform.eulerAngles.y;
         }
 
         private void OnDisable()
@@ -114,7 +115,7 @@ namespace HarputEscape
                 HandleActions();
                 UpdateCloakVisual();
             }
-            UpdateTPSCamera();
+            UpdateFollowTPSCamera();
         }
 
         private void HandleCameraInput()
@@ -122,28 +123,38 @@ namespace HarputEscape
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
-            // Optional cursor lock toggle with Tab (works cleanly on WebGL & Editor)
             if (kb != null && kb.tabKey.wasPressedThisFrame)
             {
                 bool lockNow = Cursor.lockState != CursorLockMode.Locked;
                 Cursor.lockState = lockNow ? CursorLockMode.Locked : CursorLockMode.None;
                 Cursor.visible = !lockNow;
+                _freeLookOffset = 0f;
             }
 
-            if (mouse != null)
-            {
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                    cameraDistance = Mathf.Clamp(cameraDistance - Mathf.Sign(scroll) * 0.6f, minDistance, maxDistance);
+            if (mouse == null) return;
 
-                // Always allow Right-Click drag (iframe safe on itch.io!) OR free look when locked
-                bool shouldOrbit = mouse.rightButton.isPressed || Cursor.lockState == CursorLockMode.Locked;
-                if (shouldOrbit)
-                {
-                    Vector2 delta = mouse.delta.ReadValue();
-                    _yaw += delta.x * mouseSensitivity;
-                    _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, pitchMin, pitchMax);
-                }
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                cameraDistance = Mathf.Clamp(cameraDistance - Mathf.Sign(scroll) * 0.55f, minDistance, maxDistance);
+
+            Vector2 delta = mouse.delta.ReadValue();
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                // True TPS: Mouse turns character heading AND camera together!
+                transform.Rotate(0f, delta.x * mouseSensitivity, 0f);
+                _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, pitchMin, pitchMax);
+                _freeLookOffset = 0f;
+            }
+            else if (mouse.rightButton.isPressed)
+            {
+                // Hold Right-Click to peek/orbit around character without locking cursor
+                _freeLookOffset += delta.x * mouseSensitivity;
+                _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, pitchMin, pitchMax);
+            }
+            else
+            {
+                // Smoothly swing right back behind the character's facing direction!
+                _freeLookOffset = Mathf.Lerp(_freeLookOffset, 0f, Time.deltaTime * 5.0f);
             }
         }
 
@@ -161,26 +172,34 @@ namespace HarputEscape
             IsCrouching = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
             if (_anim != null) _anim.IsCrouching = IsCrouching;
 
-            // Camera-relative TPS movement!
-            Quaternion camYawRot = Quaternion.Euler(0f, _yaw, 0f);
-            Vector3 forward = camYawRot * Vector3.forward;
-            Vector3 right = camYawRot * Vector3.right;
-            Vector3 dir = forward * v + right * h;
-            if (dir.sqrMagnitude > 1f) dir.Normalize();
+            Vector3 moveDir;
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                // Locked mouse TPS: mouse steers heading, A/D strafes relative to character!
+                moveDir = transform.forward * v + transform.right * h;
+            }
+            else
+            {
+                // Default WebGL-friendly Follow TPS: A/D smoothly turns character AND camera follows behind!
+                if (Mathf.Abs(h) > 0.01f)
+                {
+                    float reverseFlip = v < -0.1f ? -0.8f : 1.0f;
+                    transform.Rotate(0f, h * turnRateDegrees * reverseFlip * Time.deltaTime, 0f);
+                }
+                moveDir = transform.forward * v;
+            }
 
-            float speed = IsCrouching ? crouchSpeed : walkSpeed;
-            Vector3 move = dir * speed;
+            if (moveDir.sqrMagnitude > 1f) moveDir.Normalize();
+            float speed = IsCrouching ? crouchSpeed : (v < -0.1f ? walkSpeed * 0.72f : walkSpeed);
+            Vector3 move = moveDir * speed;
 
             if (_cc.isGrounded && _verticalVel < 0f) _verticalVel = -2f;
             _verticalVel += gravity * Time.deltaTime;
             move.y = _verticalVel;
             _cc.Move(move * Time.deltaTime);
 
-            if (dir.sqrMagnitude > 0.001f)
+            if (moveDir.sqrMagnitude > 0.01f)
             {
-                Quaternion target = Quaternion.LookRotation(dir, Vector3.up);
-                transform.rotation = Quaternion.Slerp(transform.rotation, target, Time.deltaTime * turnSpeed);
-
                 _stepTimer -= Time.deltaTime;
                 if (_stepTimer <= 0f)
                 {
@@ -196,12 +215,12 @@ namespace HarputEscape
             var puff = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             puff.name = "StepDust";
             Destroy(puff.GetComponent<Collider>());
-            puff.transform.position = transform.position + new Vector3(Random.Range(-0.16f, 0.16f), 0.10f, Random.Range(-0.16f, 0.16f));
-            puff.transform.localScale = Vector3.one * 0.16f;
+            puff.transform.position = transform.position + new Vector3(Random.Range(-0.14f, 0.14f), 0.10f, Random.Range(-0.14f, 0.14f));
+            puff.transform.localScale = Vector3.one * 0.15f;
             var mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            mat.SetColor("_BaseColor", new Color(0.76f, 0.72f, 0.64f, 0.45f));
+            mat.SetColor("_BaseColor", new Color(0.76f, 0.72f, 0.64f, 0.42f));
             puff.GetComponent<Renderer>().material = mat;
-            StartCoroutine(FadeAndDestroy(puff, 0.28f, 0.38f));
+            StartCoroutine(FadeAndDestroy(puff, 0.28f, 0.36f));
         }
 
         private IEnumerator FadeAndDestroy(GameObject go, float dur, float targetScale)
@@ -240,17 +259,11 @@ namespace HarputEscape
                 Vector3 target;
                 Plane ground = new Plane(Vector3.up, new Vector3(0f, 0.12f, 0f));
                 if (Physics.Raycast(ray, out RaycastHit physHit, 26f))
-                {
                     target = physHit.point;
-                }
                 else if (ground.Raycast(ray, out float enter))
-                {
                     target = ray.GetPoint(enter);
-                }
                 else
-                {
-                    target = transform.position + Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward * 7f;
-                }
+                    target = transform.position + transform.forward * 7f;
 
                 Vector3 delta = target - transform.position;
                 delta.y = 0f;
@@ -261,9 +274,7 @@ namespace HarputEscape
                 if (GameManager.Instance == null || GameManager.Instance.TryConsumeStoneCooldown(2.6f))
                 {
                     _anim?.TriggerThrow();
-                    if (delta.sqrMagnitude > 0.1f)
-                        transform.rotation = Quaternion.LookRotation(delta.normalized, Vector3.up);
-                    StartCoroutine(ThrowStoneRoutine(transform.position + Vector3.up * 1.45f, target));
+                    StartCoroutine(ThrowStoneRoutine(transform.position + Vector3.up * 1.48f, target));
                 }
             }
         }
@@ -272,7 +283,7 @@ namespace HarputEscape
         {
             var stone = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             stone.name = "DistractionStone";
-            stone.transform.localScale = Vector3.one * 0.22f;
+            stone.transform.localScale = Vector3.one * 0.20f;
             Destroy(stone.GetComponent<Collider>());
             var r = stone.GetComponent<Renderer>();
             r.material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
@@ -334,33 +345,36 @@ namespace HarputEscape
             }
         }
 
-        private void UpdateTPSCamera()
+        private void UpdateFollowTPSCamera()
         {
             if (followCamera == null) return;
 
-            Quaternion orbit = Quaternion.Euler(_pitch, _yaw, 0f);
-            float crouchDrop = IsCrouching ? 0.45f : 0f;
-            Vector3 pivot = transform.position + Vector3.up * (cameraHeight - crouchDrop) + (Quaternion.Euler(0f, _yaw, 0f) * Vector3.right * shoulderOffset);
+            // Smoothly follow behind the character's exact facing angle!
+            float targetYaw = transform.eulerAngles.y + _freeLookOffset;
+            _camYaw = Mathf.LerpAngle(_camYaw, targetYaw, Time.deltaTime * cameraFollowSmooth);
+
+            Quaternion orbit = Quaternion.Euler(_pitch, _camYaw, 0f);
+            float crouchDrop = IsCrouching ? 0.42f : 0f;
+            Vector3 pivot = transform.position + Vector3.up * (cameraHeight - crouchDrop) + (Quaternion.Euler(0f, _camYaw, 0f) * Vector3.right * shoulderOffset);
             Vector3 backDir = orbit * Vector3.back;
             float targetDist = cameraDistance;
 
-            // Keep TPS camera from clipping inside castle walls/pillars!
             if (Physics.SphereCast(pivot, 0.28f, backDir, out RaycastHit hit, cameraDistance))
             {
                 if (!hit.transform.IsChildOf(transform) && hit.transform != transform)
-                    targetDist = Mathf.Clamp(hit.distance - 0.18f, 1.1f, cameraDistance);
+                    targetDist = Mathf.Clamp(hit.distance - 0.18f, 1.05f, cameraDistance);
             }
 
             Vector3 desired = pivot + backDir * targetDist;
             if (_shakeTimer > 0f)
             {
                 _shakeTimer -= Time.deltaTime;
-                desired += Random.insideUnitSphere * 0.18f;
+                desired += Random.insideUnitSphere * 0.16f;
             }
 
-            followCamera.position = Vector3.Lerp(followCamera.position, desired, Time.deltaTime * cameraSmooth);
-            Vector3 lookPoint = pivot + orbit * Vector3.forward * 10f;
-            followCamera.rotation = Quaternion.Slerp(followCamera.rotation, Quaternion.LookRotation(lookPoint - followCamera.position, Vector3.up), Time.deltaTime * (cameraSmooth + 2f));
+            followCamera.position = Vector3.Lerp(followCamera.position, desired, Time.deltaTime * (cameraFollowSmooth + 3f));
+            Vector3 lookTarget = pivot + orbit * Vector3.forward * 12f;
+            followCamera.rotation = Quaternion.Slerp(followCamera.rotation, Quaternion.LookRotation(lookTarget - followCamera.position, Vector3.up), Time.deltaTime * (cameraFollowSmooth + 4f));
         }
     }
 }
