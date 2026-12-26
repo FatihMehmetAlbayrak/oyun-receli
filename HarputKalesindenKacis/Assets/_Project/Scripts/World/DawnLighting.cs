@@ -10,8 +10,8 @@ namespace HarputEscape
         public Color dawnLightColor = new Color(1.0f, 0.56f, 0.24f);
         public Color nightBgColor = new Color(0.05f, 0.07f, 0.14f);
         public Color dawnBgColor = new Color(0.86f, 0.44f, 0.22f);
-        public float minIntensity = 0.55f;
-        public float maxIntensity = 1.65f;
+        public float minIntensity = 0.85f;
+        public float maxIntensity = 1.75f;
         public bool dramaticRampartMode;
 
         private void Update()
@@ -33,8 +33,8 @@ namespace HarputEscape
             }
 
             RenderSettings.ambientLight = Color.Lerp(
-                new Color(0.14f, 0.17f, 0.26f),
-                new Color(0.45f, 0.28f, 0.22f),
+                new Color(0.24f, 0.28f, 0.38f),
+                new Color(0.48f, 0.32f, 0.24f),
                 t);
         }
     }

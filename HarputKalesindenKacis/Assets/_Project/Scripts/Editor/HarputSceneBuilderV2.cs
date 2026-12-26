@@ -1,0 +1,635 @@
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace HarputEscape.EditorTools
+{
+    public static class HarputSceneBuilderV2
+    {
+        private static Shader _lit;
+
+        private static Material Mat(string name, Color color, Color? emission = null, float smoothness = 0.25f, float metallic = 0f)
+        {
+            string path = $"Assets/_Project/Materials/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(_lit);
+                m.SetColor("_BaseColor", color);
+                m.SetFloat("_Smoothness", smoothness);
+                m.SetFloat("_Metallic", metallic);
+                if (emission.HasValue)
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor", emission.Value);
+                }
+                AssetDatabase.CreateAsset(m, path);
+            }
+            return m;
+        }
+
+        private static GameObject Box(string name, Vector3 pos, Vector3 scale, Material mat, Transform parent = null, Vector3 euler = default)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.Euler(euler);
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static GameObject Cyl(string name, Vector3 pos, Vector3 scale, Material mat, Transform parent = null, Vector3 euler = default, bool noCollider = false)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.Euler(euler);
+            go.transform.localScale = scale;
+            if (noCollider) Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static void MakeTorch(Vector3 pos, Transform parent, bool addLight = true)
+        {
+            var root = new GameObject("Torch");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+
+            var wood = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+            var flameMat = Mat("FlameGlow", new Color(1f, 0.65f, 0.14f), new Color(2.6f, 1.15f, 0.16f), 0.1f);
+
+            Cyl("Bracket", pos + new Vector3(0f, -0.22f, 0f), new Vector3(0.20f, 0.08f, 0.20f), iron, root.transform, default, true);
+            Cyl("Stick", pos, new Vector3(0.11f, 0.42f, 0.11f), wood, root.transform, default, true);
+            var flame = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            flame.name = "Flame";
+            flame.transform.SetParent(root.transform, false);
+            flame.transform.localPosition = new Vector3(0f, 0.48f, 0f);
+            flame.transform.localScale = new Vector3(0.24f, 0.36f, 0.24f);
+            Object.DestroyImmediate(flame.GetComponent<Collider>());
+            flame.GetComponent<Renderer>().sharedMaterial = flameMat;
+
+            // Lightweight fire ember particle
+            var fxGo = new GameObject("FireFX");
+            fxGo.transform.SetParent(root.transform, false);
+            fxGo.transform.localPosition = new Vector3(0f, 0.48f, 0f);
+            var ps = fxGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startLifetime = 0.65f;
+            main.startSpeed = 1.1f;
+            main.startSize = 0.14f;
+            main.startColor = new Color(1f, 0.58f, 0.14f, 0.85f);
+            main.maxParticles = 14;
+            var em = ps.emission;
+            em.rateOverTime = 9f;
+            var sh = ps.shape;
+            sh.shapeType = ParticleSystemShapeType.Cone;
+            sh.angle = 18f;
+            sh.radius = 0.08f;
+            fxGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+
+            var fl = root.AddComponent<TorchFlicker>();
+            fl.flameTransform = flame.transform;
+            if (addLight)
+            {
+                var pl = root.AddComponent<Light>();
+                pl.type = LightType.Point;
+                pl.color = new Color(1f, 0.68f, 0.28f);
+                pl.intensity = 5.2f;
+                pl.range = 8.2f;
+                pl.shadows = LightShadows.None;
+                fl.targetLight = pl;
+                fl.baseIntensity = 5.2f;
+            }
+        }
+
+        private static void MakeArch(Vector3 pos, float width, float height, Material stoneMat, Transform parent, bool rotateY90 = false)
+        {
+            var root = new GameObject("StoneArch");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            if (rotateY90) root.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+
+            float hw = width * 0.5f;
+            Box("Pillar_L", root.transform.position + root.transform.right * (-hw), new Vector3(1.1f, height, 1.1f), stoneMat, root.transform, root.transform.eulerAngles);
+            Box("Pillar_R", root.transform.position + root.transform.right * hw, new Vector3(1.1f, height, 1.1f), stoneMat, root.transform, root.transform.eulerAngles);
+            Box("Lintel", root.transform.position + Vector3.up * (height * 0.5f + 0.45f), new Vector3(width + 1.4f, 0.9f, 1.25f), stoneMat, root.transform, root.transform.eulerAngles);
+        }
+
+        private static void MakeIronBars(Vector3 pos, float width, float height, Transform parent, string name = "IronBars")
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+
+            int count = Mathf.Max(3, Mathf.RoundToInt(width / 0.55f));
+            for (int i = 0; i <= count; i++)
+            {
+                float x = Mathf.Lerp(-width * 0.5f, width * 0.5f, (float)i / count);
+                Cyl($"Bar_{i}", pos + new Vector3(x, height * 0.5f, 0f), new Vector3(0.09f, height * 0.5f, 0.09f), iron, root.transform);
+            }
+            Box("Cross_Top", pos + new Vector3(0f, height - 0.35f, 0f), new Vector3(width + 0.2f, 0.14f, 0.14f), iron, root.transform);
+            Box("Cross_Bot", pos + new Vector3(0f, 0.35f, 0f), new Vector3(width + 0.2f, 0.14f, 0.14f), iron, root.transform);
+        }
+
+        private static void MakeCrenellations(Vector3 start, Vector3 end, float y, int merlons, Material mat, Transform parent)
+        {
+            for (int i = 0; i <= merlons; i++)
+            {
+                float u = (float)i / Mathf.Max(1, merlons);
+                Vector3 p = Vector3.Lerp(start, end, u);
+                p.y = y;
+                Box($"Merlon_{i}", p, new Vector3(1.1f, 0.95f, 1.1f), mat, parent);
+            }
+        }
+
+        private static void MakeBarrelCluster(Vector3 pos, Transform parent, bool hideable = false, string label = "Fıçılara Saklan")
+        {
+            var root = new GameObject(hideable ? "HideSpot_Barrels" : "Barrels");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            var wood = Mat("CrateWood", new Color(0.50f, 0.34f, 0.18f));
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+            var hay = Mat("HayCloth", new Color(0.66f, 0.55f, 0.32f));
+
+            Cyl("Barrel_1", pos + new Vector3(-0.35f, 0.6f, 0f), new Vector3(0.85f, 0.6f, 0.85f), wood, root.transform);
+            Cyl("Band_1", pos + new Vector3(-0.35f, 0.95f, 0f), new Vector3(0.88f, 0.05f, 0.88f), iron, root.transform, default, true);
+            Cyl("Barrel_2", pos + new Vector3(0.45f, 0.55f, 0.2f), new Vector3(0.78f, 0.55f, 0.78f), wood, root.transform);
+            Box("HaySack", pos + new Vector3(0.05f, 0.38f, -0.58f), new Vector3(0.95f, 0.76f, 0.68f), hay, root.transform, new Vector3(0f, 14f, 0f));
+
+            if (hideable)
+            {
+                var hs = root.AddComponent<HideSpot>();
+                hs.label = label;
+                hs.interactRadius = 2.25f;
+                // Subtle glowing ring hint on floor
+                var hint = Cyl("HideRing", pos + new Vector3(0f, 0.05f, 0f), new Vector3(2.2f, 0.02f, 2.2f),
+                    Mat("HideRingMat", new Color(0.25f, 0.65f, 0.45f), new Color(0.06f, 0.24f, 0.16f)), root.transform, default, true);
+                hint.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        private static void MakeBanner(Vector3 pos, Transform parent, float yaw = 0f)
+        {
+            var root = new GameObject("ArtukluBanner");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            var wood = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
+            var red = Mat("BannerRed", new Color(0.64f, 0.16f, 0.14f));
+            var gold = Mat("Bronze", new Color(0.78f, 0.58f, 0.24f), null, 0.65f, 0.75f);
+
+            Cyl("Pole", pos + Vector3.up * 2.1f, new Vector3(0.10f, 2.1f, 0.10f), wood, root.transform, default, true);
+            Box("Crossbar", pos + Vector3.up * 3.85f, new Vector3(1.1f, 0.09f, 0.09f), gold, root.transform, new Vector3(0f, yaw, 0f));
+            var clothPivot = new GameObject("ClothPivot").transform;
+            clothPivot.SetParent(root.transform, false);
+            clothPivot.localPosition = new Vector3(0f, 3.80f, 0.08f);
+            var cloth = Box("Cloth", Vector3.zero, new Vector3(0.95f, 1.95f, 0.05f), red, clothPivot);
+            cloth.transform.localPosition = new Vector3(0f, -0.98f, 0f);
+            Object.DestroyImmediate(cloth.GetComponent<Collider>());
+            clothPivot.gameObject.AddComponent<FlagWave>();
+        }
+
+        private static GameObject MakeEgriMinare(Vector3 pos, float scale, Transform parent)
+        {
+            var root = new GameObject("EgriMinare_Landmark");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            var brick = Mat("EgriMinareBrick", new Color(0.64f, 0.31f, 0.20f));
+            var limestone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+
+            // Base (kaide)
+            Box("Base", pos + Vector3.up * (1.8f * scale), new Vector3(2.8f * scale, 3.6f * scale, 2.8f * scale), limestone, root.transform);
+            // Tilted shaft (~6.5 deg lean - iconic Eğri Minare!)
+            var shaftPivot = new GameObject("TiltedShaft").transform;
+            shaftPivot.SetParent(root.transform, false);
+            shaftPivot.localPosition = new Vector3(0f, 3.4f * scale, 0f);
+            shaftPivot.localRotation = Quaternion.Euler(0f, 0f, -6.5f);
+
+            var shaft = Cyl("Shaft", Vector3.zero, new Vector3(1.85f * scale, 6.2f * scale, 1.85f * scale), brick, shaftPivot, default, true);
+            shaft.transform.localPosition = new Vector3(0f, 6.2f * scale, 0f);
+            var band = Cyl("Serefe", Vector3.zero, new Vector3(2.65f * scale, 0.48f * scale, 2.65f * scale), limestone, shaftPivot, default, true);
+            band.transform.localPosition = new Vector3(0f, 11.4f * scale, 0f);
+            var upper = Cyl("UpperNeck", Vector3.zero, new Vector3(1.45f * scale, 1.35f * scale, 1.45f * scale), brick, shaftPivot, default, true);
+            upper.transform.localPosition = new Vector3(0f, 13.0f * scale, 0f);
+            var cone = Cyl("Kulah", Vector3.zero, new Vector3(0.9f * scale, 1.3f * scale, 0.9f * scale), iron, shaftPivot, default, true);
+            cone.transform.localPosition = new Vector3(0f, 15.2f * scale, 0f);
+            return root;
+        }
+
+        private static GameObject MakePlayer(Vector3 pos, bool sunlightMechanic)
+        {
+            var root = new GameObject("Player_UrfaKontu");
+            root.transform.position = pos;
+
+            var cc = root.AddComponent<CharacterController>();
+            cc.center = new Vector3(0f, 0.9f, 0f);
+            cc.height = 1.8f;
+            cc.radius = 0.40f;
+
+            var tunic = Mat("PlayerTunic", new Color(0.28f, 0.27f, 0.30f));
+            var cloak = Mat("PlayerCloak", new Color(0.14f, 0.26f, 0.48f));
+            var skin = Mat("SkinTone", new Color(0.82f, 0.65f, 0.52f), null, 0.18f);
+            var leather = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+            HumanoidRigBuilder.BuildPlayer(root.transform, tunic, cloak, skin, leather, iron);
+
+            var pc = root.AddComponent<PlayerController>();
+            pc.followCamera = Camera.main != null ? Camera.main.transform : null;
+
+            var se = root.AddComponent<ShadowExposure>();
+            se.activeOnThisLevel = sunlightMechanic;
+            return root;
+        }
+
+        private static void MakeGuard(string name, Vector3 pos, Vector3[] waypoints, float speed, float viewDist, bool lookout = false, float yaw = 0f)
+        {
+            var root = new GameObject(name);
+            root.transform.position = pos;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            var armor = Mat("GuardArmor", new Color(0.42f, 0.22f, 0.20f), null, 0.42f, 0.45f);
+            var cloth = Mat("BannerRed", new Color(0.64f, 0.16f, 0.14f));
+            var bronze = Mat("Bronze", new Color(0.78f, 0.58f, 0.24f), null, 0.68f, 0.78f);
+            var skin = Mat("SkinTone", new Color(0.82f, 0.65f, 0.52f));
+            var wood = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
+            var flame = Mat("FlameGlow", new Color(1f, 0.68f, 0.18f), new Color(2.4f, 1.1f, 0.16f));
+
+            HumanoidRigBuilder.BuildGuard(root.transform, armor, cloth, bronze, skin, wood, flame, false);
+
+            var ai = root.AddComponent<GuardAI>();
+            ai.patrolPoints = waypoints;
+            ai.patrolSpeed = speed;
+            ai.viewDistance = viewDist;
+            ai.stationaryLookout = lookout;
+        }
+
+        private static void MakeBelekGaziSilhouette(Vector3 pos, float yaw, Transform parent)
+        {
+            var root = new GameObject("BelekGazi_Commander");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            var armor = Mat("BelekArmor", new Color(0.22f, 0.16f, 0.15f), null, 0.55f, 0.65f);
+            var kaftan = Mat("BannerRed", new Color(0.64f, 0.16f, 0.14f));
+            var gold = Mat("Bronze", new Color(0.85f, 0.66f, 0.25f), null, 0.72f, 0.85f);
+            var skin = Mat("SkinTone", new Color(0.80f, 0.62f, 0.48f));
+            var wood = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
+            var flame = Mat("FlameGlow", new Color(1f, 0.68f, 0.18f), new Color(2.4f, 1.1f, 0.16f));
+
+            HumanoidRigBuilder.BuildGuard(root.transform, armor, kaftan, gold, skin, wood, flame, true);
+        }
+
+        private static void MakeLever(string name, Vector3 pos, GameObject barrier, string prompt, string msg, Transform parent)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+            var stone = Mat("SutKalesiLimestone", new Color(0.76f, 0.72f, 0.64f));
+            var indMat = new Material(_lit);
+            indMat.SetColor("_BaseColor", new Color(0.95f, 0.30f, 0.22f));
+            indMat.EnableKeyword("_EMISSION");
+            indMat.SetColor("_EmissionColor", new Color(1.2f, 0.25f, 0.18f));
+            AssetDatabase.CreateAsset(indMat, $"Assets/_Project/Materials/{name}_Ind.mat");
+
+            Box("Pedestal", pos + Vector3.up * 0.45f, new Vector3(0.75f, 0.9f, 0.75f), stone, root.transform);
+            var ind = Box("Indicator", pos + new Vector3(0f, 1.05f, -0.35f), new Vector3(0.45f, 0.22f, 0.15f), indMat, root.transform);
+            var pivot = new GameObject("LeverPivot").transform;
+            pivot.SetParent(root.transform, false);
+            pivot.localPosition = new Vector3(0f, 0.90f, 0f);
+            var handle = Cyl("Handle", Vector3.zero, new Vector3(0.10f, 0.55f, 0.10f), iron, pivot, default, true);
+            handle.transform.localPosition = new Vector3(0f, 0.50f, 0f);
+            pivot.localRotation = Quaternion.Euler(-38f, 0f, 0f);
+
+            var ip = root.AddComponent<InteractableProp>();
+            ip.type = InteractType.SwitchLever;
+            ip.promptText = prompt;
+            ip.messageText = msg;
+            ip.linkedBarrier = barrier;
+            ip.leverPivot = pivot;
+            ip.statusRenderer = ind.GetComponent<Renderer>();
+            ip.oneShot = true;
+        }
+
+        private static void MakeLoreTablet(string name, Vector3 pos, string prompt, string message, Transform parent)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            var stone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
+            var gold = Mat("KeyGold", new Color(1f, 0.82f, 0.18f), new Color(1.5f, 1.05f, 0.12f), 0.75f);
+            Box("Tablet", pos + Vector3.up * 0.8f, new Vector3(0.95f, 1.4f, 0.30f), stone, root.transform);
+            Box("GlowRune", pos + new Vector3(0f, 0.95f, -0.17f), new Vector3(0.55f, 0.45f, 0.06f), gold, root.transform);
+
+            var ip = root.AddComponent<InteractableProp>();
+            ip.type = InteractType.LoreHint;
+            ip.promptText = prompt;
+            ip.messageText = message;
+            ip.oneShot = false;
+        }
+
+        private static void MakeKey(Vector3 pos, int keyNum)
+        {
+            var root = new GameObject($"Key_{keyNum}");
+            root.transform.position = pos;
+
+            var mat = Mat("KeyGold", new Color(1f, 0.82f, 0.16f), new Color(1.9f, 1.3f, 0.15f), 0.8f, 0.8f);
+            var ring = Cyl("Ring", pos, new Vector3(0.62f, 0.08f, 0.62f), mat, root.transform, new Vector3(90f, 0f, 0f), true);
+            ring.transform.localPosition = Vector3.zero;
+            var shaft = Box("Shaft", pos, new Vector3(0.14f, 0.14f, 0.82f), mat, root.transform);
+            shaft.transform.localPosition = new Vector3(0f, 0f, 0.50f);
+            Object.DestroyImmediate(shaft.GetComponent<Collider>());
+            var tooth = Box("Tooth", pos, new Vector3(0.14f, 0.24f, 0.16f), mat, root.transform);
+            tooth.transform.localPosition = new Vector3(0f, -0.14f, 0.80f);
+            Object.DestroyImmediate(tooth.GetComponent<Collider>());
+
+            var kp = root.AddComponent<KeyPickup>();
+            kp.keyNumber = keyNum;
+
+            var glow = root.AddComponent<Light>();
+            glow.type = LightType.Point;
+            glow.color = new Color(1f, 0.85f, 0.3f);
+            glow.intensity = 4.2f;
+            glow.range = 6.0f;
+            glow.shadows = LightShadows.None;
+        }
+
+        private static void MakeDoor(string name, Vector3 pos, int requiredKeys, string lockedMsg, Transform parent)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            var wood = Mat("DoorWood", new Color(0.34f, 0.20f, 0.11f));
+            var stone = Mat("SutKalesiLimestone", new Color(0.76f, 0.72f, 0.64f));
+            var indMat = Mat($"DoorInd_{requiredKeys}", new Color(0.88f, 0.22f, 0.22f), new Color(1.2f, 0.2f, 0.2f));
+
+            MakeArch(pos + Vector3.up * 1.9f, 3.6f, 3.8f, stone, root.transform);
+            Box("DoorPanel", pos + Vector3.up * 1.65f, new Vector3(3.1f, 3.3f, 0.36f), wood, root.transform);
+            var ind = Box("DoorIndicator", pos + new Vector3(0f, 3.65f, -0.58f), new Vector3(1.9f, 0.42f, 0.22f), indMat, root.transform);
+
+            var door = root.AddComponent<LevelDoor>();
+            door.requiredKeys = requiredKeys;
+            door.indicatorRenderer = ind.GetComponent<Renderer>();
+            door.lockedMessage = lockedMsg;
+        }
+
+        private static void SetupLighting(bool dramaticRampart, bool mainMenu = false)
+        {
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            camGo.AddComponent<AudioListener>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = dramaticRampart ? new Color(0.11f, 0.12f, 0.24f) : new Color(0.05f, 0.07f, 0.13f);
+            cam.farClipPlane = 160f;
+            if (mainMenu)
+                camGo.AddComponent<MenuCameraDrift>();
+            else
+            {
+                cam.transform.position = new Vector3(0f, 12.2f, -10.2f);
+                cam.transform.rotation = Quaternion.Euler(46f, 0f, 0f);
+            }
+
+            var dirGo = new GameObject("Directional Light");
+            var dir = dirGo.AddComponent<Light>();
+            dir.type = LightType.Directional;
+            dir.intensity = dramaticRampart ? 1.0f : 0.68f;
+            dir.color = dramaticRampart ? new Color(0.88f, 0.60f, 0.42f) : new Color(0.46f, 0.56f, 0.78f);
+            dir.transform.rotation = Quaternion.Euler(32f, -34f, 0f);
+            dir.shadows = LightShadows.Soft;
+
+            var dawn = dirGo.AddComponent<DawnLighting>();
+            dawn.directionalLight = dir;
+            dawn.targetCamera = cam;
+            dawn.dramaticRampartMode = dramaticRampart;
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = dramaticRampart ? 32f : 20f;
+            RenderSettings.fogEndDistance = dramaticRampart ? 95f : 56f;
+            RenderSettings.fogColor = dramaticRampart ? new Color(0.28f, 0.20f, 0.22f) : new Color(0.08f, 0.10f, 0.16f);
+        }
+
+        public static void BuildAll()
+        {
+            _lit = Shader.Find("Universal Render Pipeline/Lit");
+            TextureGenerator.GenerateAllProjectMaterials();
+
+            var dungeonFloor = Mat("DungeonFloor", new Color(0.22f, 0.24f, 0.29f));
+            var dungeonWall = Mat("DungeonWall", new Color(0.30f, 0.32f, 0.38f));
+            var sutStone = Mat("SutKalesiLimestone", new Color(0.78f, 0.74f, 0.66f));
+            var courtFloor = Mat("CourtyardFloor", new Color(0.48f, 0.43f, 0.37f));
+            var crateWood = Mat("CrateWood", new Color(0.50f, 0.34f, 0.18f));
+            var hay = Mat("HayCloth", new Color(0.66f, 0.55f, 0.32f));
+            var water = Mat("CisternWater", new Color(0.10f, 0.28f, 0.38f));
+            var skin = Mat("SkinTone", new Color(0.82f, 0.65f, 0.52f));
+            var woodDark = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
+            var tunicNpc = Mat("NpcTunic", new Color(0.42f, 0.38f, 0.32f));
+
+            // ==================== SCENE 00: Main Menu ====================
+            var s0 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            SetupLighting(true, true);
+            var w0 = new GameObject("HarputVista").transform;
+            Box("RockPlateau", new Vector3(0f, -1.6f, 10f), new Vector3(38f, 3.2f, 30f), dungeonWall, w0);
+            Box("CastleWallFront", new Vector3(0f, 1.8f, 4f), new Vector3(20f, 3.6f, 1.8f), sutStone, w0);
+            MakeCrenellations(new Vector3(-9f, 4.0f, 4f), new Vector3(9f, 4.0f, 4f), 4.0f, 7, sutStone, w0);
+            Box("KeepTower_L", new Vector3(-8f, 4.0f, 8f), new Vector3(5.2f, 8.0f, 5.2f), sutStone, w0);
+            MakeCrenellations(new Vector3(-10f, 8.4f, 6f), new Vector3(-6f, 8.4f, 6f), 8.4f, 2, sutStone, w0);
+            Box("KeepTower_R", new Vector3(4f, 3.4f, 11f), new Vector3(4.5f, 6.8f, 4.5f), sutStone, w0);
+            MakeBanner(new Vector3(-8f, 8.0f, 6.2f), w0, 0f);
+            MakeBanner(new Vector3(4f, 6.8f, 9.2f), w0, 12f);
+            MakeTorch(new Vector3(-2.6f, 2.5f, 2.8f), w0, true);
+            MakeTorch(new Vector3(2.6f, 2.5f, 2.8f), w0, true);
+            MakeBelekGaziSilhouette(new Vector3(4f, 6.8f, 9.8f), 180f, w0);
+            MakeEgriMinare(new Vector3(13f, 0f, 15f), 0.72f, w0);
+            EditorSceneManager.SaveScene(s0, "Assets/_Project/Scenes/00_MainMenu.unity");
+
+            // ==================== SCENE 01: Zindan (~90s) ====================
+            var s1 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            SetupLighting(false);
+            var w1 = new GameObject("World").transform;
+            Box("Floor", new Vector3(0f, -0.5f, 10f), new Vector3(28f, 1f, 38f), dungeonFloor, w1);
+            Box("Wall_S", new Vector3(0f, 1.9f, -9f), new Vector3(28f, 3.8f, 1.2f), dungeonWall, w1);
+            Box("Wall_N", new Vector3(0f, 1.9f, 29f), new Vector3(28f, 3.8f, 1.2f), dungeonWall, w1);
+            Box("Wall_W", new Vector3(-14f, 1.9f, 10f), new Vector3(1.2f, 3.8f, 38f), dungeonWall, w1);
+            Box("Wall_E", new Vector3(14f, 1.9f, 10f), new Vector3(1.2f, 3.8f, 38f), dungeonWall, w1);
+
+            // Player's cell + locked iron gate + II. Baudouin's visible cell (exact wall math: -14 to +14)
+            Box("CellWall_W", new Vector3(-8.0f, 1.8f, -1.6f), new Vector3(12.0f, 3.6f, 0.9f), dungeonWall, w1);
+            var cellGate = new GameObject("CellGateBarrier");
+            cellGate.transform.SetParent(w1, false);
+            MakeIronBars(new Vector3(-0.6f, 0f, -1.6f), 2.8f, 3.3f, cellGate.transform, "CellBars");
+            Box("CellWall_Mid", new Vector3(2.0f, 1.8f, -1.6f), new Vector3(2.4f, 3.6f, 0.9f), dungeonWall, w1);
+            MakeIronBars(new Vector3(5.2f, 0f, -1.6f), 4.0f, 3.3f, w1, "BaudouinCellBars");
+            Box("CellWall_E", new Vector3(10.6f, 1.8f, -1.6f), new Vector3(6.8f, 3.6f, 0.9f), dungeonWall, w1);
+            MakeLever("CellPicklock", new Vector3(-2.6f, 0f, -3.2f), cellGate, "[E] Gevşek Demirle Hücreyi Aç", "Hücre kapısı açıldı! Sessizce sarnıç koridoruna süzül.", w1);
+
+            // Side cell with King Baldwin II cameo (non-combat historical ally, clearly visible!)
+            var baudouin = new GameObject("NPC_II_Baudouin");
+            baudouin.transform.SetParent(w1, false);
+            baudouin.transform.position = new Vector3(5.2f, 0f, -4.4f);
+            HumanoidRigBuilder.BuildSittingPrisoner(baudouin.transform, hay, skin, woodDark, woodDark);
+            MakeLoreTablet("BaudouinHint", new Vector3(3.1f, 0f, -3.2f), "[E] II. Baudouin'i Dinle",
+                "Kudüs Kralı II. Baudouin: \"Joscelin! Süt Kalesi'nin beyaz sütunlarını izle, 1. anahtar kuzeybatıdaki sarnıç ardında.\"", w1);
+
+            // Limestone Süt Kalesi pillars & arches
+            Box("Pillar_Sut_1", new Vector3(-6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
+            Box("Pillar_Sut_2", new Vector3(6.2f, 1.8f, 6.5f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
+            Box("Pillar_Sut_3", new Vector3(-6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
+            Box("Pillar_Sut_4", new Vector3(6.2f, 1.8f, 18.0f), new Vector3(2.4f, 3.6f, 2.4f), sutStone, w1);
+            MakeArch(new Vector3(0f, 1.8f, 12.2f), 5.8f, 3.6f, sutStone, w1);
+            MakeLoreTablet("SutKalesiTablet", new Vector3(-6.2f, 0f, 4.9f), "[E] Süt Kalesi Yazıtını Oku",
+                "\"Kıtlıkta harcı sütle karılan bu beyaz taşlar yüzyıllara direnir.\" — Harput Efsanesi", w1);
+
+            // Cistern water pool (animated UV)
+            var pool = Box("CisternPool", new Vector3(0f, 0.04f, 13.5f), new Vector3(6.5f, 0.08f, 5.2f), water, w1);
+            pool.AddComponent<WaterScroller>();
+            Object.DestroyImmediate(pool.GetComponent<Collider>());
+
+            // Cover & hide spots
+            MakeBarrelCluster(new Vector3(-10.2f, 0f, 9.5f), w1, true, "Fıçılara Saklan");
+            MakeBarrelCluster(new Vector3(10.0f, 0f, 13.0f), w1, true, "Çuvallara Saklan");
+            Box("Crate_1", new Vector3(-1.8f, 0.85f, 21.0f), new Vector3(2.0f, 1.7f, 1.8f), crateWood, w1);
+
+            // Torches (capped at 5 point lights for WebGL!)
+            MakeTorch(new Vector3(-2.6f, 2.4f, -2.2f), w1, true);
+            MakeTorch(new Vector3(7.6f, 2.4f, -2.2f), w1, false);
+            MakeTorch(new Vector3(-12.8f, 2.5f, 13.0f), w1, true);
+            MakeTorch(new Vector3(12.8f, 2.5f, 13.0f), w1, true);
+            MakeTorch(new Vector3(0f, 2.6f, 27.6f), w1, true);
+
+            MakePlayer(new Vector3(0f, 0.1f, -5.6f), false);
+            MakeGuard("Guard_Zindan_1", new Vector3(-8f, 0f, 9f), new[] {
+                new Vector3(-9f, 0f, 11f), new Vector3(9f, 0f, 11f), new Vector3(9f, 0f, 3.5f), new Vector3(-9f, 0f, 3.5f)
+            }, 2.4f, 6.8f);
+            MakeGuard("Guard_Zindan_2", new Vector3(9f, 0f, 22f), new[] {
+                new Vector3(9f, 0f, 22f), new Vector3(-9f, 0f, 22f), new Vector3(-9f, 0f, 16.5f), new Vector3(9f, 0f, 16.5f)
+            }, 2.6f, 7.0f);
+
+            MakeKey(new Vector3(-9.2f, 1.0f, 24.5f), 1);
+            MakeDoor("Door_To_KaleIci", new Vector3(0f, 0f, 28.2f), 1, "1. Anahtar'ı bulmadan İç Kale kapısı açılmaz!", w1);
+            EditorSceneManager.SaveScene(s1, "Assets/_Project/Scenes/01_Zindan.unity");
+
+            // ==================== SCENE 02: Kale İçi (~110s) ====================
+            var s2 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            SetupLighting(false);
+            var w2 = new GameObject("World").transform;
+            Box("Floor", new Vector3(0f, -0.5f, 12f), new Vector3(32f, 1f, 40f), courtFloor, w2);
+            Box("Wall_S", new Vector3(0f, 2.2f, -8f), new Vector3(32f, 4.4f, 1.4f), sutStone, w2);
+            Box("Wall_N", new Vector3(0f, 2.2f, 32f), new Vector3(32f, 4.4f, 1.4f), sutStone, w2);
+            Box("Wall_W", new Vector3(-16f, 2.2f, 12f), new Vector3(1.4f, 4.4f, 40f), sutStone, w2);
+            Box("Wall_E", new Vector3(16f, 2.2f, 12f), new Vector3(1.4f, 4.4f, 40f), sutStone, w2);
+            MakeCrenellations(new Vector3(-14f, 4.8f, 32f), new Vector3(14f, 4.8f, 32f), 4.8f, 9, sutStone, w2);
+
+            // West grain warehouse (Ambar) + East cistern courtyard
+            Box("Ambar_1", new Vector3(-7.8f, 1.3f, 2.5f), new Vector3(5.2f, 2.6f, 2.8f), crateWood, w2);
+            Box("Ambar_Roof", new Vector3(-7.8f, 3.0f, 2.5f), new Vector3(6.2f, 0.25f, 3.8f), hay, w2);
+            Box("Ambar_2", new Vector3(7.5f, 1.3f, 4.0f), new Vector3(4.8f, 2.6f, 2.6f), crateWood, w2);
+            Box("InnerWall_Mid", new Vector3(0f, 1.8f, 12.0f), new Vector3(9.5f, 3.6f, 1.6f), sutStone, w2);
+            var well = Box("CourtyardCistern", new Vector3(9.0f, 0.05f, 13.5f), new Vector3(4.5f, 0.10f, 4.5f), water, w2);
+            well.AddComponent<WaterScroller>();
+            Object.DestroyImmediate(well.GetComponent<Collider>());
+
+            // Gate barrier controlled by courtyard lever!
+            var innerGate = new GameObject("MeterisInnerBarrier");
+            innerGate.transform.SetParent(w2, false);
+            MakeIronBars(new Vector3(0f, 0f, 26.8f), 4.8f, 3.4f, innerGate.transform, "InnerBars");
+            MakeLever("CourtyardLever", new Vector3(-12.2f, 0f, 16.5f), innerGate, "[E] Kapı Şalterini İndir",
+                "Meteris ön parmaklığı açıldı! Şimdi 2. anahtarı alıp kapıya koş.", w2);
+
+            MakeBarrelCluster(new Vector3(-12.5f, 0f, 6.5f), w2, true, "Ambar Fıçılarına Saklan");
+            MakeBarrelCluster(new Vector3(12.2f, 0f, 9.0f), w2, true, "Ot Çuvallarına Saklan");
+            MakeBarrelCluster(new Vector3(-1.5f, 0f, 18.0f), w2, true, "Sandık Arkasına Saklan");
+            MakeBanner(new Vector3(-5.5f, 0f, 30.8f), w2, 0f);
+            MakeBanner(new Vector3(5.5f, 0f, 30.8f), w2, 0f);
+
+            MakeTorch(new Vector3(-12.2f, 2.5f, 1f), w2, true);
+            MakeTorch(new Vector3(12.2f, 2.5f, 1f), w2, true);
+            MakeTorch(new Vector3(-12.2f, 2.5f, 22f), w2, true);
+            MakeTorch(new Vector3(12.2f, 2.5f, 22f), w2, true);
+            MakeTorch(new Vector3(0f, 2.8f, 30.6f), w2, true);
+
+            MakePlayer(new Vector3(0f, 0.1f, -5.0f), false);
+            MakeGuard("Guard_Avlu_1", new Vector3(-10f, 0f, 8.2f), new[] { new Vector3(-11f, 0f, 8.2f), new Vector3(11f, 0f, 8.2f) }, 2.7f, 7.6f);
+            MakeGuard("Guard_Avlu_2", new Vector3(9f, 0f, 20f), new[] { new Vector3(11f, 0f, 22f), new Vector3(-10f, 0f, 22f), new Vector3(-10f, 0f, 15.5f), new Vector3(11f, 0f, 15.5f) }, 2.9f, 7.5f);
+            MakeGuard("Guard_Avlu_Lookout", new Vector3(0f, 0f, 29.2f), new[] { new Vector3(0f, 0f, 29.2f) }, 0f, 7.8f, true, 180f);
+
+            MakeKey(new Vector3(12.2f, 1.0f, 24.5f), 2);
+            MakeDoor("Door_Meteris", new Vector3(0f, 0f, 31.1f), 2, "Meteris Kapısı kilitli! 2. Anahtar'ı bul.", w2);
+            EditorSceneManager.SaveScene(s2, "Assets/_Project/Scenes/02_KaleIci.unity");
+
+            // ==================== SCENE 03: Surlar (~110s) ====================
+            var s3 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            SetupLighting(true);
+            var w3 = new GameObject("World").transform;
+            Box("RampartDeck", new Vector3(0f, -0.5f, 14f), new Vector3(18f, 1f, 44f), sutStone, w3);
+            Box("CastleFoundation", new Vector3(0f, -5.5f, 14f), new Vector3(20f, 9f, 46f), dungeonWall, w3);
+            Box("ValleyCliff_W", new Vector3(-26f, -8.5f, 16f), new Vector3(26f, 8f, 58f), courtFloor, w3, new Vector3(0f, 8f, 0f));
+            Box("ValleyCliff_E", new Vector3(31f, -6.0f, 18f), new Vector3(28f, 10f, 64f), courtFloor, w3, new Vector3(0f, -6f, 0f));
+            Box("FarRidge_N", new Vector3(4f, -7.5f, 56f), new Vector3(95f, 12f, 22f), dungeonWall, w3);
+
+            Box("Parapet_W", new Vector3(-9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, w3);
+            Box("Parapet_E", new Vector3(9f, 1.1f, 14f), new Vector3(1.3f, 2.2f, 44f), sutStone, w3);
+            Box("Parapet_S", new Vector3(0f, 1.1f, -8f), new Vector3(18f, 2.2f, 1.3f), sutStone, w3);
+            Box("Parapet_N", new Vector3(0f, 1.6f, 36f), new Vector3(18f, 3.2f, 1.3f), sutStone, w3);
+            MakeCrenellations(new Vector3(-9f, 2.65f, -6f), new Vector3(-9f, 2.65f, 34f), 2.65f, 12, sutStone, w3);
+            MakeCrenellations(new Vector3(9f, 2.65f, -6f), new Vector3(9f, 2.65f, 34f), 2.65f, 12, sutStone, w3);
+
+            // Tall shadow-casting battlement covers (used by ShadowExposure mechanic!)
+            Box("Cover_Shade_1", new Vector3(-4.2f, 1.6f, 0.5f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
+            Box("Cover_Shade_2", new Vector3(4.2f, 1.6f, 9.0f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
+            Box("Cover_Shade_3", new Vector3(-4.0f, 1.6f, 17.5f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
+            Box("Cover_Shade_4", new Vector3(3.8f, 1.6f, 26.0f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, w3);
+
+            // Belek Gazi watch tower (non-playable high vantage silhouette)
+            Box("Tower_Belek", new Vector3(7.2f, 3.4f, 30f), new Vector3(4.2f, 6.8f, 4.2f), sutStone, w3);
+            MakeBanner(new Vector3(7.2f, 6.8f, 28.4f), w3, 0f);
+            MakeBelekGaziSilhouette(new Vector3(7.0f, 6.8f, 29.8f), 205f, w3);
+
+            // Iconic Eğri Minare on the horizon (STRICTLY non-enterable, ZERO combat!)
+            MakeEgriMinare(new Vector3(26f, -0.5f, 26f), 0.92f, w3);
+
+            MakeBarrelCluster(new Vector3(-6.4f, 0f, 11.5f), w3, true, "Burç Siperine Saklan");
+            MakeBarrelCluster(new Vector3(6.4f, 0f, 19.5f), w3, true, "Fıçılara Saklan");
+
+            MakeTorch(new Vector3(-7.4f, 2.5f, 10f), w3, true);
+            MakeTorch(new Vector3(7.4f, 2.5f, 22f), w3, true);
+            MakeTorch(new Vector3(-5.0f, 2.5f, 34f), w3, true);
+            MakeTorch(new Vector3(5.0f, 2.5f, 34f), w3, true);
+
+            // Escape skins/raft lore nod near final gate (1123 Euphrates escape legend)
+            MakeLoreTablet("FiratRaftHint", new Vector3(-6.2f, 0f, 33.2f), "[E] Deri Tulumu İncele",
+                "Kaçış Planı (1123): Büyük kapının ardındaki şişirilmiş deri tulumlarla Fırat'ı geçip kurtulacaksın!", w3);
+
+            MakePlayer(new Vector3(0f, 0.1f, -5.0f), true);
+            MakeGuard("Guard_Sur_1", new Vector3(0f, 0f, 4.5f), new[] { new Vector3(-6.2f, 0f, 4.5f), new Vector3(6.2f, 0f, 4.5f) }, 3.0f, 8.0f);
+            MakeGuard("Guard_Sur_2", new Vector3(-5f, 0f, 13.5f), new[] { new Vector3(-6f, 0f, 13.5f), new Vector3(6f, 0f, 13.5f) }, 3.1f, 8.2f);
+            MakeGuard("Guard_Sur_3", new Vector3(-5f, 0f, 28f), new[] { new Vector3(-6f, 0f, 29f), new Vector3(2f, 0f, 29f), new Vector3(2f, 0f, 21.5f), new Vector3(-6f, 0f, 21.5f) }, 3.2f, 8.2f);
+
+            MakeKey(new Vector3(-6.2f, 1.0f, 25.0f), 3);
+            MakeDoor("ExitGate_Harput", new Vector3(0f, 0f, 35.1f), 3, "Büyük Kale Kapısı kilitli! 3. Anahtar'ı al.", w3);
+            EditorSceneManager.SaveScene(s3, "Assets/_Project/Scenes/03_Surlar.unity");
+
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene("Assets/_Project/Scenes/00_MainMenu.unity", true),
+                new EditorBuildSettingsScene("Assets/_Project/Scenes/01_Zindan.unity", true),
+                new EditorBuildSettingsScene("Assets/_Project/Scenes/02_KaleIci.unity", true),
+                new EditorBuildSettingsScene("Assets/_Project/Scenes/03_Surlar.unity", true),
+            };
+
+            EditorSceneManager.OpenScene("Assets/_Project/Scenes/01_Zindan.unity");
+            AssetDatabase.SaveAssets();
+        }
+    }
+}
+#endif

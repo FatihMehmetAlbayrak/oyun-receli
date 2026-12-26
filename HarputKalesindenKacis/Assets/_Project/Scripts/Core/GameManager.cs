@@ -18,21 +18,29 @@ namespace HarputEscape
         public static GameManager Instance { get; private set; }
 
         [Header("Game Rules")]
-        public float totalDurationSeconds = 300f; // 5 minutes dawn countdown
+        public float totalDurationSeconds = 330f; // 5m 30s dawn countdown for ~5 min gameplay
         public int totalKeysRequired = 3;
 
         public GameState State { get; private set; } = GameState.Menu;
-        public float RemainingTime { get; private set; } = 300f;
+        public float RemainingTime { get; private set; } = 330f;
         public int KeysCollected { get; private set; }
         public int CurrentLevelNumber { get; private set; } = 1;
         public string CurrentLevelName { get; private set; } = "1. Zindan";
         public string LossReason { get; private set; } = "";
         public float MaxAlertLevel { get; private set; }
+        public float PeakAlertEver { get; private set; }
+        public int StonesThrownCount { get; private set; }
+        public int CloaksUsedCount { get; private set; }
         public int CloakCharges { get; private set; } = 1;
         public float CloakRemaining { get; private set; }
         public bool IsCloaked => CloakRemaining > 0f;
+        public bool IsPlayerHidden { get; set; }
+        public bool IsPlayerInSunlight { get; set; }
         public float StoneCooldownRemaining { get; private set; }
         public bool CanThrowStone => StoneCooldownRemaining <= 0f;
+        public string ActiveInteractPrompt { get; private set; } = "";
+        public float FadeAlpha { get; private set; }
+        public bool SwitchActivatedThisLevel { get; private set; }
 
         public event Action OnStateChanged;
         public event Action<string, float> OnBannerRequested;
@@ -43,6 +51,8 @@ namespace HarputEscape
         private static readonly string[] LevelTitles = { "1. Zindan", "2. Kale İçi", "3. Surlar" };
 
         private float _alertThisFrame;
+        private float _promptClearTimer;
+        private float _fadeTarget;
 
         private void Awake()
         {
@@ -68,11 +78,18 @@ namespace HarputEscape
             _alertThisFrame = 0f;
             MaxAlertLevel = 0f;
             StoneCooldownRemaining = 0f;
+            IsPlayerHidden = false;
+            IsPlayerInSunlight = false;
+            SwitchActivatedThisLevel = false;
+            ActiveInteractPrompt = "";
+            FadeAlpha = 1f;
+            _fadeTarget = 0f;
 
             if (scene.name == MainMenuScene)
             {
                 State = GameState.Menu;
                 Time.timeScale = 1f;
+                AudioManager.Instance?.SetAmbience(0);
                 OnStateChanged?.Invoke();
                 return;
             }
@@ -87,8 +104,9 @@ namespace HarputEscape
                     CloakRemaining = 0f;
                     State = GameState.Playing;
                     Time.timeScale = 1f;
+                    AudioManager.Instance?.SetAmbience(i + 1);
                     OnStateChanged?.Invoke();
-                    ShowBanner(GetLevelIntro(i), 5f);
+                    ShowBanner(GetLevelIntro(i), 5.5f);
                     return;
                 }
             }
@@ -98,15 +116,23 @@ namespace HarputEscape
         {
             switch (idx)
             {
-                case 0: return "Süt Kalesi Zindanı: 1. anahtarı bul, nöbetçiden kaç! [Sol Tık: Taş | Q: Pelerin]";
-                case 1: return "İç Kale Avlusu: Meteris Kapısı'ndan geçmek için 2. anahtarı al.";
-                case 2: return "Surlar: Gün doğmadan 3. anahtarı al ve Eğri Minare'nin gölgesinden kaç!";
+                case 0: return "1. Zindan: Hücre kilidini [E] ile aç, II. Baudouin'i dinle ve 1. anahtarı bul!";
+                case 1: return "2. Kale İçi: Şalteri indir, fıçılarda saklan ve Meteris Kapısı için 2. anahtarı al!";
+                case 2: return "3. Surlar: Şafak gölgesinde kal! 3. anahtarı al ve Eğri Minare ufkundan kaç!";
                 default: return "";
             }
         }
 
         private void Update()
         {
+            FadeAlpha = Mathf.MoveTowards(FadeAlpha, _fadeTarget, Time.unscaledDeltaTime * 2.2f);
+
+            if (_promptClearTimer > 0f)
+            {
+                _promptClearTimer -= Time.unscaledDeltaTime;
+                if (_promptClearTimer <= 0f) ActiveInteractPrompt = "";
+            }
+
             if (State != GameState.Playing)
             {
                 if (State == GameState.Paused && UnityEngine.InputSystem.Keyboard.current != null &&
@@ -131,12 +157,25 @@ namespace HarputEscape
                 StoneCooldownRemaining = Mathf.Max(0f, StoneCooldownRemaining - Time.deltaTime);
 
             MaxAlertLevel = Mathf.Lerp(MaxAlertLevel, _alertThisFrame, Time.deltaTime * 10f);
+            if (MaxAlertLevel > PeakAlertEver) PeakAlertEver = MaxAlertLevel;
             _alertThisFrame = 0f;
 
             if (RemainingTime <= 0f)
             {
-                TriggerCatch("Gün doğdu! Belek Gazi'nin muhafızları seni fark etti.");
+                TriggerCatch("Gün doğdu! Belek Gazi'nin muhafızları surları kuşattı.");
             }
+        }
+
+        public void SetInteractPrompt(string prompt)
+        {
+            ActiveInteractPrompt = prompt;
+            _promptClearTimer = 0.14f;
+        }
+
+        public void MarkSwitchActivated()
+        {
+            SwitchActivatedThisLevel = true;
+            OnStateChanged?.Invoke();
         }
 
         public void ReportAlert(float value)
@@ -149,19 +188,21 @@ namespace HarputEscape
             RemainingTime = totalDurationSeconds;
             KeysCollected = 0;
             LossReason = "";
+            PeakAlertEver = 0f;
+            StonesThrownCount = 0;
+            CloaksUsedCount = 0;
             CloakCharges = 1;
             CloakRemaining = 0f;
             StoneCooldownRemaining = 0f;
+            IsPlayerHidden = false;
+            IsPlayerInSunlight = false;
             Time.timeScale = 1f;
             State = GameState.Playing;
             AudioManager.Instance?.PlayUnlock();
             SceneManager.LoadScene(LevelScenes[0]);
         }
 
-        public void RestartGame()
-        {
-            StartGame();
-        }
+        public void RestartGame() => StartGame();
 
         public void ReturnToMenu()
         {
@@ -231,17 +272,19 @@ namespace HarputEscape
         {
             if (State != GameState.Playing || CloakCharges <= 0 || IsCloaked) return false;
             CloakCharges--;
+            CloaksUsedCount++;
             CloakRemaining = 4.5f;
             AudioManager.Instance?.PlayCloak();
-            ShowBanner("Keşiş Pelerini giyildi — nöbetçiler 4.5 sn seni fark etmeyecek!", 3f);
+            ShowBanner("Keşiş Pelerini aktif — nöbetçiler 4.5 sn seni fark etmeyecek!", 3f);
             OnStateChanged?.Invoke();
             return true;
         }
 
-        public bool TryConsumeStoneCooldown(float cooldown = 3.0f)
+        public bool TryConsumeStoneCooldown(float cooldown = 2.6f)
         {
             if (State != GameState.Playing || StoneCooldownRemaining > 0f) return false;
             StoneCooldownRemaining = cooldown;
+            StonesThrownCount++;
             return true;
         }
 

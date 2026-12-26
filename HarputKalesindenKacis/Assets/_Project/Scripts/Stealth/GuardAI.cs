@@ -7,11 +7,12 @@ namespace HarputEscape
         public Vector3[] patrolPoints;
         public float patrolSpeed = 2.6f;
         public float chaseSpeed = 4.2f;
-        public float viewDistance = 7.5f;
+        public float viewDistance = 7.6f;
         public float viewAngle = 62f;
-        public float catchDistance = 1.15f;
-        public float suspicionFillSpeed = 1.25f;
+        public float catchDistance = 1.2f;
+        public float suspicionFillSpeed = 1.2f;
         public float suspicionDrainSpeed = 0.65f;
+        public bool stationaryLookout;
 
         private enum GuardState { Patrol, Investigate, Chase }
         private GuardState _state = GuardState.Patrol;
@@ -21,13 +22,20 @@ namespace HarputEscape
         private Vector3 _investigateTarget;
         private float _investigateTimer;
         private PlayerController _player;
+        private CharacterAnimator _anim;
+        private Mesh _coneMesh;
         private MeshRenderer _coneRenderer;
         private Material _coneMaterial;
         private bool _playedAlert;
+        private float _baseYaw;
+
+        private const int ConeSegments = 22;
 
         private void Start()
         {
             _player = FindAnyObjectByType<PlayerController>();
+            _anim = GetComponent<CharacterAnimator>();
+            _baseYaw = transform.eulerAngles.y;
             if (patrolPoints == null || patrolPoints.Length == 0)
                 patrolPoints = new[] { transform.position };
 
@@ -49,7 +57,7 @@ namespace HarputEscape
             {
                 _state = GuardState.Investigate;
                 _investigateTarget = new Vector3(pos.x, transform.position.y, pos.z);
-                _investigateTimer = 3.2f;
+                _investigateTimer = 3.5f;
             }
         }
 
@@ -65,11 +73,13 @@ namespace HarputEscape
 
             if (seesPlayer)
             {
-                _suspicion = Mathf.Clamp01(_suspicion + Time.deltaTime * suspicionFillSpeed);
+                float sunBonus = (GameManager.Instance != null && GameManager.Instance.IsPlayerInSunlight) ? 1.45f : 1.0f;
+                _suspicion = Mathf.Clamp01(_suspicion + Time.deltaTime * suspicionFillSpeed * sunBonus);
                 if (!_playedAlert && _suspicion > 0.25f)
                 {
                     _playedAlert = true;
                     AudioManager.Instance?.PlayAlert();
+                    _player?.TriggerMicroShake(0.14f);
                 }
                 if (_suspicion >= 0.45f)
                     _state = GuardState.Chase;
@@ -86,9 +96,15 @@ namespace HarputEscape
                         _investigateTarget = _player != null
                             ? new Vector3(_player.Position.x, transform.position.y, _player.Position.z)
                             : transform.position;
-                        _investigateTimer = 2.0f;
+                        _investigateTimer = 2.2f;
                     }
                 }
+            }
+
+            if (_anim != null)
+            {
+                _anim.IsInvestigating = _state == GuardState.Investigate;
+                _anim.IsChasing = _state == GuardState.Chase;
             }
 
             GameManager.Instance?.ReportAlert(_suspicion);
@@ -100,9 +116,9 @@ namespace HarputEscape
                 case GuardState.Chase: UpdateChase(); break;
             }
 
-            UpdateVisionConeColor();
+            UpdateVisionConeGeometryAndColor();
 
-            if (_player != null && !IsPlayerCloaked() &&
+            if (_player != null && !IsPlayerSafeFromSight() &&
                 Vector3.Distance(FlatPos(transform.position), FlatPos(_player.Position)) <= catchDistance)
             {
                 GameManager.Instance?.TriggerCatch("Artuklu nöbetçisine yakalandın!");
@@ -113,16 +129,20 @@ namespace HarputEscape
             }
         }
 
-        private bool IsPlayerCloaked()
+        private bool IsPlayerSafeFromSight()
         {
-            return GameManager.Instance != null && GameManager.Instance.IsCloaked;
+            if (GameManager.Instance == null) return false;
+            return GameManager.Instance.IsCloaked || GameManager.Instance.IsPlayerHidden;
         }
 
         private bool CheckVision()
         {
-            if (_player == null || IsPlayerCloaked()) return false;
+            if (_player == null || IsPlayerSafeFromSight()) return false;
 
             float effectiveRange = _player.IsCrouching ? viewDistance * 0.72f : viewDistance;
+            if (GameManager.Instance != null && GameManager.Instance.IsPlayerInSunlight)
+                effectiveRange *= 1.18f;
+
             Vector3 toPlayer = FlatPos(_player.Position) - FlatPos(transform.position);
             float dist = toPlayer.magnitude;
             if (dist > effectiveRange) return false;
@@ -130,8 +150,8 @@ namespace HarputEscape
             float angle = Vector3.Angle(FlatPos(transform.forward), toPlayer.normalized);
             if (angle > viewAngle * 0.5f) return false;
 
-            Vector3 origin = transform.position + Vector3.up * 1.0f;
-            Vector3 target = _player.Position + Vector3.up * 0.9f;
+            Vector3 origin = transform.position + Vector3.up * 1.1f;
+            Vector3 target = _player.Position + Vector3.up * 0.95f;
             Vector3 dir = (target - origin).normalized;
             float rayLen = Vector3.Distance(origin, target);
 
@@ -140,63 +160,80 @@ namespace HarputEscape
                 if (!hit.transform.IsChildOf(_player.transform) && hit.transform != _player.transform)
                     return false;
             }
-
             return true;
         }
 
         private void UpdatePatrol()
         {
+            if (stationaryLookout)
+            {
+                float yaw = _baseYaw + Mathf.Sin(Time.time * 0.9f) * 52f;
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, yaw, 0f), Time.deltaTime * 4f);
+                return;
+            }
             if (patrolPoints.Length == 0) return;
             Vector3 target = new Vector3(patrolPoints[_wpIndex].x, transform.position.y, patrolPoints[_wpIndex].z);
-            float dist = Vector3.Distance(transform.position, target);
+            float dist = Vector3.Distance(FlatPos(transform.position), FlatPos(target));
 
-            if (dist < 0.25f)
+            if (dist < 0.35f)
             {
                 _waitTimer += Time.deltaTime;
-                if (_waitTimer >= 0.8f)
+                if (_waitTimer >= 0.85f)
                 {
                     _waitTimer = 0f;
                     _wpIndex = (_wpIndex + 1) % patrolPoints.Length;
                 }
                 return;
             }
-
-            MoveToward(target, patrolSpeed);
+            MoveTowardWithAvoidance(target, patrolSpeed);
         }
 
         private void UpdateInvestigate()
         {
-            float dist = Vector3.Distance(transform.position, _investigateTarget);
-            if (dist > 0.4f)
+            float dist = Vector3.Distance(FlatPos(transform.position), FlatPos(_investigateTarget));
+            if (dist > 0.5f && _investigateTimer > 1.8f)
             {
-                MoveToward(_investigateTarget, patrolSpeed * 1.15f);
+                MoveTowardWithAvoidance(_investigateTarget, patrolSpeed * 1.15f);
             }
             else
             {
-                transform.Rotate(Vector3.up, Mathf.Sin(Time.time * 2.5f) * 55f * Time.deltaTime);
-                _investigateTimer -= Time.deltaTime;
-                if (_investigateTimer <= 0f)
-                    _state = GuardState.Patrol;
+                transform.Rotate(Vector3.up, Mathf.Sin(Time.time * 2.5f) * 60f * Time.deltaTime);
             }
+            _investigateTimer -= Time.deltaTime;
+            if (_investigateTimer <= 0f) _state = GuardState.Patrol;
         }
 
         private void UpdateChase()
         {
             if (_player == null) return;
             Vector3 target = new Vector3(_player.Position.x, transform.position.y, _player.Position.z);
-            MoveToward(target, chaseSpeed);
+            MoveTowardWithAvoidance(target, chaseSpeed);
         }
 
-        private void MoveToward(Vector3 target, float speed)
+        private void MoveTowardWithAvoidance(Vector3 target, float speed)
         {
-            Vector3 dir = target - transform.position;
-            dir.y = 0f;
+            Vector3 dir = FlatPos(target) - FlatPos(transform.position);
             if (dir.sqrMagnitude < 0.001f) return;
-
             dir.Normalize();
+
+            Vector3 origin = transform.position + Vector3.up * 0.9f;
+            float probeDist = 1.15f;
+            if (Physics.Raycast(origin, dir, out RaycastHit hit, probeDist))
+            {
+                if (_player == null || (!hit.transform.IsChildOf(_player.transform) && hit.transform != _player.transform))
+                {
+                    Vector3 right = Vector3.Cross(Vector3.up, dir).normalized;
+                    bool rightClear = !Physics.Raycast(origin, right, 1.3f);
+                    bool leftClear = !Physics.Raycast(origin, -right, 1.3f);
+                    if (rightClear && !leftClear) dir = (dir + right * 1.6f).normalized;
+                    else if (leftClear && !rightClear) dir = (dir - right * 1.6f).normalized;
+                    else dir = (dir + right * 1.4f).normalized;
+                }
+            }
+
             transform.position += dir * speed * Time.deltaTime;
             Quaternion rot = Quaternion.LookRotation(dir, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, rot, Time.deltaTime * 8f);
+            transform.rotation = Quaternion.Slerp(transform.rotation, rot, Time.deltaTime * 8.5f);
         }
 
         private Vector3 FlatPos(Vector3 p) => new Vector3(p.x, 0f, p.z);
@@ -205,34 +242,24 @@ namespace HarputEscape
         {
             var coneGo = new GameObject("VisionCone");
             coneGo.transform.SetParent(transform, false);
-            coneGo.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            coneGo.transform.localPosition = new Vector3(0f, 0.07f, 0f);
 
             var mf = coneGo.AddComponent<MeshFilter>();
             _coneRenderer = coneGo.AddComponent<MeshRenderer>();
 
-            int segments = 16;
-            Vector3[] verts = new Vector3[segments + 2];
-            int[] tris = new int[segments * 3];
+            _coneMesh = new Mesh();
+            var verts = new Vector3[ConeSegments + 2];
+            var tris = new int[ConeSegments * 3];
             verts[0] = Vector3.zero;
-
-            float halfRad = viewAngle * 0.5f * Mathf.Deg2Rad;
-            for (int i = 0; i <= segments; i++)
+            for (int i = 0; i < ConeSegments; i++)
             {
-                float a = Mathf.Lerp(-halfRad, halfRad, (float)i / segments);
-                verts[i + 1] = new Vector3(Mathf.Sin(a) * viewDistance, 0f, Mathf.Cos(a) * viewDistance);
-                if (i < segments)
-                {
-                    tris[i * 3] = 0;
-                    tris[i * 3 + 1] = i + 1;
-                    tris[i * 3 + 2] = i + 2;
-                }
+                tris[i * 3] = 0;
+                tris[i * 3 + 1] = i + 1;
+                tris[i * 3 + 2] = i + 2;
             }
-
-            var mesh = new Mesh();
-            mesh.vertices = verts;
-            mesh.triangles = tris;
-            mesh.RecalculateNormals();
-            mf.mesh = mesh;
+            _coneMesh.vertices = verts;
+            _coneMesh.triangles = tris;
+            mf.mesh = _coneMesh;
 
             var shader = Shader.Find("Universal Render Pipeline/Unlit");
             _coneMaterial = new Material(shader);
@@ -243,18 +270,44 @@ namespace HarputEscape
             _coneMaterial.SetInt("_ZWrite", 0);
             _coneMaterial.renderQueue = 3000;
             _coneRenderer.material = _coneMaterial;
-            UpdateVisionConeColor();
+            UpdateVisionConeGeometryAndColor();
         }
 
-        private void UpdateVisionConeColor()
+        private void UpdateVisionConeGeometryAndColor()
         {
-            if (_coneMaterial == null) return;
-            Color target = _state == GuardState.Chase
-                ? new Color(0.95f, 0.16f, 0.16f, 0.38f)
-                : _state == GuardState.Investigate || _suspicion > 0.15f
-                    ? new Color(1.0f, 0.58f, 0.12f, 0.32f)
-                    : new Color(0.98f, 0.85f, 0.32f, 0.22f);
-            _coneMaterial.SetColor("_BaseColor", target);
+            if (_coneMesh != null)
+            {
+                var verts = _coneMesh.vertices;
+                verts[0] = Vector3.zero;
+                Vector3 rayOrigin = transform.position + Vector3.up * 0.95f;
+                float halfRad = viewAngle * 0.5f * Mathf.Deg2Rad;
+
+                for (int i = 0; i <= ConeSegments; i++)
+                {
+                    float a = Mathf.Lerp(-halfRad, halfRad, (float)i / ConeSegments);
+                    Vector3 localDir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                    Vector3 worldDir = transform.TransformDirection(localDir);
+                    float dist = viewDistance;
+                    if (Physics.Raycast(rayOrigin, worldDir, out RaycastHit hit, viewDistance))
+                    {
+                        if (_player == null || (!hit.transform.IsChildOf(_player.transform) && hit.transform != _player.transform))
+                            dist = Mathf.Max(0.4f, hit.distance);
+                    }
+                    verts[i + 1] = localDir * dist;
+                }
+                _coneMesh.vertices = verts;
+                _coneMesh.RecalculateBounds();
+            }
+
+            if (_coneMaterial != null)
+            {
+                Color target = _state == GuardState.Chase
+                    ? new Color(0.95f, 0.16f, 0.16f, 0.40f)
+                    : _state == GuardState.Investigate || _suspicion > 0.15f
+                        ? new Color(1.0f, 0.56f, 0.12f, 0.34f)
+                        : new Color(0.98f, 0.85f, 0.32f, 0.22f);
+                _coneMaterial.SetColor("_BaseColor", target);
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ namespace HarputEscape
     public class LevelDoor : MonoBehaviour
     {
         public int requiredKeys = 1;
-        public float interactRadius = 2.6f;
+        public float interactRadius = 2.9f;
         public Renderer indicatorRenderer;
         public string lockedMessage = "Kapı kilitli! Önce bu bölümün anahtarını bul.";
 
@@ -59,6 +59,7 @@ namespace HarputEscape
             if (dist <= interactRadius)
             {
                 bool unlocked = GameManager.Instance == null || GameManager.Instance.KeysCollected >= requiredKeys;
+                GameManager.Instance?.SetInteractPrompt(unlocked ? "[E] Kapıdan Geç" : "Kilitli — Anahtar Gerekli");
                 bool pressE = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
                 if (unlocked && (dist <= 1.8f || pressE))
                 {
@@ -67,7 +68,7 @@ namespace HarputEscape
                 }
                 else if (!unlocked && _msgCooldown <= 0f)
                 {
-                    _msgCooldown = 2.5f;
+                    _msgCooldown = 2.6f;
                     GameManager.Instance?.ShowBanner(lockedMessage, 2.5f);
                 }
             }
