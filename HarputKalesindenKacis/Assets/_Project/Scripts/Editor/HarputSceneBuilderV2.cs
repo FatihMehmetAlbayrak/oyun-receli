@@ -395,8 +395,8 @@ namespace HarputEscape.EditorTools
                 camGo.AddComponent<MenuCameraDrift>();
             else
             {
-                cam.transform.position = new Vector3(0f, 12.2f, -10.2f);
-                cam.transform.rotation = Quaternion.Euler(46f, 0f, 0f);
+                cam.transform.position = new Vector3(0.52f, 2.9f, -10.4f);
+                cam.transform.rotation = Quaternion.Euler(14f, 0f, 0f);
             }
 
             var dirGo = new GameObject("Directional Light");

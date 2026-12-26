@@ -274,8 +274,12 @@ namespace HarputEscape
             });
             _muteBtnText = muteBtn.GetComponentInChildren<Text>();
 
-            CreateText(_hudRoot.transform, "WASD: Hareket   |   Shift: Sessiz   |   E: Etkileşim / Saklan   |   Sol Tık: Taş At   |   Q: Keşiş Pelerini   |   Esc: Duraklat",
-                14, TextAnchor.LowerCenter, new Vector2(0f, 0f), new Vector2(1f, 0.08f), new Vector2(12, 10), new Vector2(-12, 0), new Color(0.94f, 0.92f, 0.86f, 0.85f));
+            CreateText(_hudRoot.transform, "WASD: Hareket   |   Sağ Tık / Tab: Kamera   |   Tekerlek: Zoom   |   Shift: Sessiz   |   E: Etkileşim   |   Sol Tık: Taş   |   Q: Pelerin",
+                14, TextAnchor.LowerCenter, new Vector2(0f, 0f), new Vector2(1f, 0.08f), new Vector2(12, 10), new Vector2(-12, 0), new Color(0.94f, 0.92f, 0.86f, 0.88f));
+
+            // Subtle TPS Center Crosshair dot
+            var ch = CreatePanel(_hudRoot.transform, "Crosshair", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-3f, -3f), new Vector2(3f, 3f), new Color(1f, 0.96f, 0.82f, 0.72f));
+            ch.GetComponent<Image>().raycastTarget = false;
 
             // Interaction prompt pill
             _promptRoot = CreatePanel(_hudRoot.transform, "InteractPrompt", new Vector2(0.36f, 0.18f), new Vector2(0.64f, 0.245f), Vector2.zero, Vector2.zero, new Color(0.08f, 0.10f, 0.16f, 0.88f));

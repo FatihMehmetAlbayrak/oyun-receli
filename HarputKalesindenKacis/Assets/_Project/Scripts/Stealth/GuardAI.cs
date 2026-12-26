@@ -26,6 +26,8 @@ namespace HarputEscape
         private Mesh _coneMesh;
         private MeshRenderer _coneRenderer;
         private Material _coneMaterial;
+        private GameObject _alertMarker;
+        private Material _alertMarkerMat;
         private bool _playedAlert;
         private float _baseYaw;
 
@@ -40,6 +42,7 @@ namespace HarputEscape
                 patrolPoints = new[] { transform.position };
 
             BuildVisionCone();
+            BuildAlertMarker();
 
             if (GameManager.Instance != null)
                 GameManager.Instance.OnDistractionSound += OnDistractionHeard;
@@ -117,6 +120,7 @@ namespace HarputEscape
             }
 
             UpdateVisionConeGeometryAndColor();
+            UpdateAlertMarker();
 
             if (_player != null && !IsPlayerSafeFromSight() &&
                 Vector3.Distance(FlatPos(transform.position), FlatPos(_player.Position)) <= catchDistance)
@@ -271,6 +275,7 @@ namespace HarputEscape
             _coneMaterial.renderQueue = 3000;
             _coneRenderer.material = _coneMaterial;
             UpdateVisionConeGeometryAndColor();
+            UpdateAlertMarker();
         }
 
         private void UpdateVisionConeGeometryAndColor()
@@ -308,6 +313,36 @@ namespace HarputEscape
                         : new Color(0.98f, 0.85f, 0.32f, 0.22f);
                 _coneMaterial.SetColor("_BaseColor", target);
             }
+        }
+
+        private void BuildAlertMarker()
+        {
+            _alertMarker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _alertMarker.name = "AlertDiamond";
+            _alertMarker.transform.SetParent(transform, false);
+            _alertMarker.transform.localPosition = new Vector3(0f, 2.75f, 0f);
+            _alertMarker.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            _alertMarker.transform.localScale = Vector3.one * 0.30f;
+            Destroy(_alertMarker.GetComponent<Collider>());
+            _alertMarkerMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            _alertMarkerMat.SetColor("_BaseColor", new Color(1f, 0.65f, 0.12f));
+            _alertMarker.GetComponent<Renderer>().material = _alertMarkerMat;
+            _alertMarker.SetActive(false);
+        }
+
+        private void UpdateAlertMarker()
+        {
+            if (_alertMarker == null) return;
+            bool show = _state == GuardState.Chase || _state == GuardState.Investigate || _suspicion > 0.12f;
+            _alertMarker.SetActive(show);
+            if (!show) return;
+
+            bool chase = _state == GuardState.Chase;
+            _alertMarkerMat.SetColor("_BaseColor", chase ? new Color(1f, 0.16f, 0.16f) : new Color(1f, 0.64f, 0.12f));
+            float pulse = 0.28f + Mathf.Abs(Mathf.Sin(Time.time * (chase ? 10f : 4.5f))) * (chase ? 0.18f : 0.08f);
+            _alertMarker.transform.localScale = Vector3.one * pulse;
+            _alertMarker.transform.localPosition = new Vector3(0f, 2.72f + Mathf.Sin(Time.time * 5f) * 0.08f, 0f);
+            _alertMarker.transform.Rotate(Vector3.up, 90f * Time.deltaTime, Space.World);
         }
     }
 }
