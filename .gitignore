@@ -47,3 +47,7 @@ crashreports/
 *.aab
 *.unitypackage
 *.app
+
+# Unity Burst WebGL generated output
+HarputKalesindenKacis/Data/
+
