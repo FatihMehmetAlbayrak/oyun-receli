@@ -95,7 +95,13 @@ namespace HarputEscape
                     break;
                 case InteractType.FountainValve:
                     AudioManager.Instance?.PlayDoorOpen();
-                    if (leverPivot != null) leverPivot.localRotation = Quaternion.Euler(42f, 0f, 0f);
+                    if (leverPivot != null) leverPivot.localRotation *= Quaternion.Euler(0f, 0f, 135f);
+                    if (statusRenderer != null && statusRenderer.material.HasProperty("_BaseColor"))
+                    {
+                        statusRenderer.material.SetColor("_BaseColor", new Color(0.24f, 0.90f, 0.45f));
+                        if (statusRenderer.material.HasProperty("_EmissionColor"))
+                            statusRenderer.material.SetColor("_EmissionColor", new Color(0.3f, 1.4f, 0.6f));
+                    }
                     if (activateOnUse != null)
                     {
                         activateOnUse.SetActive(true);

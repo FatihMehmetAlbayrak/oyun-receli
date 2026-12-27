@@ -216,11 +216,12 @@ namespace HarputEscape.EditorTools
             return go;
         }
 
-        /// <summary>Moves every torch of the open scene onto the nearest wall and adds an iron arm, so none of them floats.</summary>
+        /// <summary>Moves every torch of the open scene onto the nearest wall with a proper bracket sconce, so none of them floats.</summary>
         private static void MountTorches()
         {
             Physics.SyncTransforms();
             var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+            var bronze = Mat("Bronze", new Color(0.78f, 0.58f, 0.24f), null, 0.68f, 0.78f);
             foreach (var torch in Object.FindObjectsByType<TorchFlicker>(FindObjectsInactive.Include))
             {
                 Transform t = torch.transform;
@@ -239,15 +240,70 @@ namespace HarputEscape.EditorTools
                         if (hit.distance > 0.01f && d < bestDist) { bestDist = d; best = hit; }
                     }
                 }
-                if (bestDist > 6f) { Debug.LogWarning($"TORCH {t.gameObject.scene.name} {pos} duvar yok"); continue; }
+                if (bestDist > 6f)
+                {
+                    // Place on a grounded stone/iron brazier pillar instead of floating in air
+                    var stone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
+                    t.SetPositionAndRotation(new Vector3(pos.x, 1.55f, pos.z), Quaternion.identity);
+                    Box("BrazierBase", new Vector3(pos.x, 0.14f, pos.z), new Vector3(0.56f, 0.28f, 0.56f), stone, t);
+                    Cyl("BrazierPost", new Vector3(pos.x, 0.84f, pos.z), new Vector3(0.18f, 0.58f, 0.18f), iron, t, default, true);
+                    foreach (var c in t.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+                    Debug.LogWarning($"TORCH {t.gameObject.scene.name} {pos} duvar yok -> yer mesalesine cevrildi");
+                    continue;
+                }
 
                 Vector3 normal = best.normal;
-                Vector3 wall = best.point;
-                Debug.Log($"TORCH {t.gameObject.scene.name} {pos} -> {best.collider.name} {bestDist:0.00} m");
-                t.SetPositionAndRotation(wall + normal * 0.42f, Quaternion.FromToRotation(Vector3.up, (Vector3.up + normal * 0.28f).normalized));
-                var facing = Quaternion.LookRotation(normal).eulerAngles;
-                Box("TorchPlate", wall + normal * 0.03f + Vector3.down * 0.22f, new Vector3(0.24f, 0.46f, 0.08f), iron, t, facing, 0f);
-                Box("TorchArm", wall + normal * 0.19f + Vector3.down * 0.22f, new Vector3(0.08f, 0.08f, 0.36f), iron, t, facing, 0f);
+                Bounds wb = best.collider.bounds;
+                float clampedY = Mathf.Clamp(best.point.y, wb.min.y + 0.75f, Mathf.Max(wb.min.y + 0.80f, wb.max.y - 0.55f));
+                Vector3 wall = new Vector3(best.point.x, clampedY, best.point.z);
+                Quaternion wallRot = Quaternion.LookRotation(normal);
+
+                // Rebuild torch in clean wall-mounted sconce coordinates (zero gap between wall, plate, arm, cup, and handle)
+                var stick = t.Find("Stick");
+                var bracket = t.Find("Bracket");
+                var flame = t.Find("Flame");
+                var fireFx = t.Find("FireFX");
+
+                t.SetPositionAndRotation(wall, wallRot);
+                if (stick != null)
+                {
+                    stick.localPosition = new Vector3(0f, 0.16f, 0.43f);
+                    stick.localRotation = Quaternion.Euler(22f, 0f, 0f);
+                }
+                if (bracket != null)
+                {
+                    bracket.localPosition = new Vector3(0f, -0.02f, 0.36f);
+                    bracket.localRotation = Quaternion.Euler(22f, 0f, 0f);
+                    bracket.localScale = new Vector3(0.22f, 0.14f, 0.22f);
+                }
+                if (flame != null)
+                {
+                    flame.localPosition = new Vector3(0f, 0.56f, 0.59f);
+                    flame.localRotation = Quaternion.identity;
+                }
+                if (fireFx != null)
+                {
+                    fireFx.localPosition = new Vector3(0f, 0.56f, 0.59f);
+                    fireFx.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                }
+
+                // Wall plate embedded slightly (-0.01..+0.07) + horizontal arm + angled iron brace + bronze collar
+                var plate = Box("TorchPlate", Vector3.zero, new Vector3(0.26f, 0.58f, 0.09f), iron, t, default, 0f);
+                plate.transform.localPosition = new Vector3(0f, -0.10f, 0.03f);
+                plate.transform.localRotation = Quaternion.identity;
+
+                var arm = Box("TorchArm", Vector3.zero, new Vector3(0.08f, 0.08f, 0.38f), iron, t, default, 0f);
+                arm.transform.localPosition = new Vector3(0f, -0.02f, 0.20f);
+                arm.transform.localRotation = Quaternion.identity;
+
+                var strut = Box("TorchStrut", Vector3.zero, new Vector3(0.06f, 0.06f, 0.36f), iron, t, default, 0f);
+                strut.transform.localPosition = new Vector3(0f, -0.18f, 0.18f);
+                strut.transform.localRotation = Quaternion.Euler(-38f, 0f, 0f);
+
+                var rivetTop = Box("TorchRivetTop", Vector3.zero, new Vector3(0.14f, 0.06f, 0.11f), bronze, t, default, 0f);
+                rivetTop.transform.localPosition = new Vector3(0f, 0.12f, 0.04f);
+                rivetTop.transform.localRotation = Quaternion.identity;
+
                 foreach (var c in t.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
             }
         }
@@ -377,7 +433,7 @@ namespace HarputEscape.EditorTools
             }
         }
 
-        private static void MakeBanner(Vector3 pos, Transform parent, float yaw = 0f)
+        private static void MakeBanner(Vector3 pos, Transform parent, float yaw = 0f, bool wallMounted = false)
         {
             var root = new GameObject("ArtukluBanner");
             root.transform.SetParent(parent, false);
@@ -386,16 +442,38 @@ namespace HarputEscape.EditorTools
             var wood = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
             var red = Mat("BannerRed", new Color(0.64f, 0.16f, 0.14f));
             var gold = Mat("Bronze", new Color(0.78f, 0.58f, 0.24f), null, 0.65f, 0.75f);
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
 
+            if (wallMounted)
+            {
+                // Horizontal wall-mounted banner bracket anchored directly into masonry
+                var arm = Box("WallBracket", Vector3.zero, new Vector3(0.12f, 0.12f, 0.75f), iron, root.transform, default, 0f);
+                arm.transform.localPosition = new Vector3(0f, 0.10f, 0.05f);
+                arm.transform.localRotation = Quaternion.identity;
+                var cross = Box("Crossbar", Vector3.zero, new Vector3(1.1f, 0.09f, 0.09f), gold, root.transform, default, 0f);
+                cross.transform.localPosition = new Vector3(0f, 0.05f, 0.38f);
+                cross.transform.localRotation = Quaternion.identity;
+                var clothPivot = new GameObject("ClothPivot").transform;
+                clothPivot.SetParent(root.transform, false);
+                clothPivot.localPosition = new Vector3(0f, 0f, 0.38f);
+                var cloth = Box("Cloth", Vector3.zero, new Vector3(0.95f, 1.95f, 0.05f), red, clothPivot);
+                cloth.transform.localPosition = new Vector3(0f, -0.98f, 0f);
+                Object.DestroyImmediate(cloth.GetComponent<Collider>());
+                clothPivot.gameObject.AddComponent<FlagWave>();
+                return;
+            }
+
+            var stone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
+            Box("PoleBase", pos + Vector3.up * 0.14f, new Vector3(0.46f, 0.28f, 0.46f), stone, root.transform, new Vector3(0f, yaw, 0f));
             Cyl("Pole", pos + Vector3.up * 2.1f, new Vector3(0.10f, 2.1f, 0.10f), wood, root.transform, default, true);
             Box("Crossbar", pos + Vector3.up * 3.85f, new Vector3(1.1f, 0.09f, 0.09f), gold, root.transform, new Vector3(0f, yaw, 0f));
-            var clothPivot = new GameObject("ClothPivot").transform;
-            clothPivot.SetParent(root.transform, false);
-            clothPivot.localPosition = new Vector3(0f, 3.80f, 0.08f);
-            var cloth = Box("Cloth", Vector3.zero, new Vector3(0.95f, 1.95f, 0.05f), red, clothPivot);
-            cloth.transform.localPosition = new Vector3(0f, -0.98f, 0f);
-            Object.DestroyImmediate(cloth.GetComponent<Collider>());
-            clothPivot.gameObject.AddComponent<FlagWave>();
+            var clothPivotGround = new GameObject("ClothPivot").transform;
+            clothPivotGround.SetParent(root.transform, false);
+            clothPivotGround.localPosition = new Vector3(0f, 3.80f, 0.08f);
+            var clothGround = Box("Cloth", Vector3.zero, new Vector3(0.95f, 1.95f, 0.05f), red, clothPivotGround);
+            clothGround.transform.localPosition = new Vector3(0f, -0.98f, 0f);
+            Object.DestroyImmediate(clothGround.GetComponent<Collider>());
+            clothPivotGround.gameObject.AddComponent<FlagWave>();
         }
 
         private static GameObject MakeEgriMinare(Vector3 pos, float scale, Transform parent, bool onlyInTodayEra = false)
@@ -503,27 +581,66 @@ namespace HarputEscape.EditorTools
             HumanoidRigBuilder.BuildGuard(root.transform, armor, kaftan, gold, skin, wood, flame, true);
         }
 
-        private static void MakeLever(string name, Vector3 pos, GameObject barrier, string prompt, string msg, Transform parent)
+        private static void MakeLever(string name, Vector3 pos, GameObject barrier, string prompt, string msg, Transform parent, float yaw = 0f)
         {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
             var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+            var bronze = Mat("Bronze", new Color(0.78f, 0.58f, 0.24f), null, 0.68f, 0.78f);
+            var wood = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
             var stone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
+            var darkStone = Mat("DungeonWall", new Color(0.45f, 0.47f, 0.52f));
             var indMat = new Material(_lit);
             indMat.SetColor("_BaseColor", new Color(0.95f, 0.30f, 0.22f));
             indMat.EnableKeyword("_EMISSION");
             indMat.SetColor("_EmissionColor", new Color(1.2f, 0.25f, 0.18f));
             AssetDatabase.CreateAsset(indMat, $"Assets/_Project/Materials/{name}_Ind.mat");
 
-            Box("Pedestal", pos + Vector3.up * 0.45f, new Vector3(0.75f, 0.9f, 0.75f), stone, root.transform);
-            var ind = Box("Indicator", pos + new Vector3(0f, 1.05f, -0.35f), new Vector3(0.45f, 0.22f, 0.15f), indMat, root.transform);
+            // Stepped base plinth grounded firmly at y = 0 + carved mechanism column + iron top housing (zero floating parts)
+            var basePlinth = Box("BasePlinth", Vector3.zero, new Vector3(0.96f, 0.18f, 0.96f), darkStone, root.transform, default, 0f);
+            basePlinth.transform.localPosition = new Vector3(0f, 0.09f, 0f);
+            basePlinth.transform.localRotation = Quaternion.identity;
+
+            var col = Box("Pedestal", Vector3.zero, new Vector3(0.70f, 0.78f, 0.70f), stone, root.transform, default, 0f);
+            col.transform.localPosition = new Vector3(0f, 0.56f, 0f);
+            col.transform.localRotation = Quaternion.identity;
+
+            // Slotted iron mechanism box flush on top of pedestal (y = 0.90..1.06)
+            var housing = Box("MechHousing", Vector3.zero, new Vector3(0.44f, 0.16f, 0.58f), iron, root.transform, default, 0f);
+            housing.transform.localPosition = new Vector3(0f, 0.98f, 0f);
+            housing.transform.localRotation = Quaternion.identity;
+
+            // Bronze side cog wheel flush against pedestal & housing
+            var cog = Cyl("MechanismGear", Vector3.zero, new Vector3(0.48f, 0.05f, 0.48f), bronze, root.transform, default, true);
+            cog.transform.localPosition = new Vector3(0.36f, 0.88f, 0f);
+            cog.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+
+            // Framed glowing signal crystal recessed directly into front stone face
+            var bezel = Box("IndicatorFrame", Vector3.zero, new Vector3(0.42f, 0.24f, 0.12f), bronze, root.transform, default, 0f);
+            bezel.transform.localPosition = new Vector3(0f, 0.68f, -0.34f);
+            bezel.transform.localRotation = Quaternion.identity;
+            var ind = Box("Indicator", Vector3.zero, new Vector3(0.30f, 0.14f, 0.14f), indMat, root.transform, default, 0f);
+            ind.transform.localPosition = new Vector3(0f, 0.68f, -0.35f);
+            ind.transform.localRotation = Quaternion.identity;
+
+            // Lever shaft anchored inside housing slot + wooden T-grip pommel
             var pivot = new GameObject("LeverPivot").transform;
             pivot.SetParent(root.transform, false);
-            pivot.localPosition = new Vector3(0f, 0.90f, 0f);
-            var handle = Cyl("Handle", Vector3.zero, new Vector3(0.10f, 0.55f, 0.10f), iron, pivot, default, true);
-            handle.transform.localPosition = new Vector3(0f, 0.50f, 0f);
+            pivot.localPosition = new Vector3(0f, 0.98f, 0f);
+            var handle = Cyl("Handle", Vector3.zero, new Vector3(0.08f, 0.44f, 0.08f), iron, pivot, default, true);
+            handle.transform.localPosition = new Vector3(0f, 0.38f, 0f);
+            handle.transform.localRotation = Quaternion.identity;
+            var grip = Cyl("HandleGrip", Vector3.zero, new Vector3(0.11f, 0.18f, 0.11f), wood, pivot, default, true);
+            grip.transform.localPosition = new Vector3(0f, 0.78f, 0f);
+            grip.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
             pivot.localRotation = Quaternion.Euler(-38f, 0f, 0f);
+
+            foreach (var c in root.GetComponentsInChildren<Collider>())
+                if (c.gameObject.name != "Pedestal" && c.gameObject.name != "BasePlinth")
+                    Object.DestroyImmediate(c);
 
             var ip = root.AddComponent<InteractableProp>();
             ip.type = InteractType.SwitchLever;
@@ -533,6 +650,74 @@ namespace HarputEscape.EditorTools
             ip.leverPivot = pivot;
             ip.statusRenderer = ind.GetComponent<Renderer>();
             ip.oneShot = true;
+        }
+
+        private static InteractableProp MakeFountainValve(string name, Vector3 pos, Vector3 pipeTarget, GameObject jets, string prompt, string msg, Transform parent)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+
+            var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+            var bronze = Mat("Bronze", new Color(0.78f, 0.58f, 0.24f), null, 0.68f, 0.78f);
+            var darkStone = Mat("DungeonWall", new Color(0.45f, 0.47f, 0.52f));
+            var indMat = new Material(_lit);
+            indMat.SetColor("_BaseColor", new Color(0.95f, 0.30f, 0.22f));
+            indMat.EnableKeyword("_EMISSION");
+            indMat.SetColor("_EmissionColor", new Color(1.2f, 0.25f, 0.18f));
+            AssetDatabase.CreateAsset(indMat, $"Assets/_Project/Materials/{name}_Ind.mat");
+
+            // Stone anchor post + iron valve riser + horizontal copper pipe leading directly into the fountain basin
+            var baseFoot = Box("ValveBase", Vector3.zero, new Vector3(0.68f, 0.22f, 0.68f), darkStone, root.transform, default, 0f);
+            baseFoot.transform.localPosition = new Vector3(0f, 0.11f, 0f);
+
+            var riser = Cyl("ValvePipe", Vector3.zero, new Vector3(0.18f, 0.46f, 0.18f), iron, root.transform, default, true);
+            riser.transform.localPosition = new Vector3(0f, 0.56f, 0f);
+
+            Vector3 delta = new Vector3(pipeTarget.x - pos.x, 0f, pipeTarget.z - pos.z);
+            float pipeLen = Mathf.Max(0.4f, delta.magnitude);
+            var feedPipe = Cyl("BasinFeedPipe", Vector3.zero, new Vector3(0.14f, pipeLen * 0.5f, 0.14f), bronze, root.transform, default, true);
+            feedPipe.transform.localPosition = new Vector3(delta.x * 0.5f, 0.38f, delta.z * 0.5f);
+            feedPipe.transform.localRotation = Quaternion.LookRotation(delta.normalized) * Quaternion.Euler(90f, 0f, 0f);
+
+            var collar = Cyl("ValveCollar", Vector3.zero, new Vector3(0.28f, 0.10f, 0.28f), bronze, root.transform, default, true);
+            collar.transform.localPosition = new Vector3(0f, 0.96f, 0f);
+
+            var ind = Box("Indicator", Vector3.zero, new Vector3(0.20f, 0.12f, 0.20f), indMat, root.transform, default, 0f);
+            ind.transform.localPosition = new Vector3(0f, 0.72f, -0.10f);
+            Object.DestroyImmediate(ind.GetComponent<Collider>());
+
+            // Spoked bronze handwheel facing the player
+            var wheelPivot = new GameObject("ValveWheelPivot").transform;
+            wheelPivot.SetParent(root.transform, false);
+            wheelPivot.localPosition = new Vector3(0f, 1.06f, -0.12f);
+
+            var hub = Cyl("WheelHub", Vector3.zero, new Vector3(0.16f, 0.08f, 0.16f), iron, wheelPivot, default, true);
+            hub.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var spokeH = Box("SpokeH", Vector3.zero, new Vector3(0.56f, 0.06f, 0.05f), bronze, wheelPivot, default, 0f);
+            Object.DestroyImmediate(spokeH.GetComponent<Collider>());
+            var spokeV = Box("SpokeV", Vector3.zero, new Vector3(0.06f, 0.56f, 0.05f), bronze, wheelPivot, default, 0f);
+            Object.DestroyImmediate(spokeV.GetComponent<Collider>());
+            for (int i = 0; i < 8; i++)
+            {
+                float ang = i * 45f;
+                Vector3 rp = Quaternion.Euler(0f, 0f, ang) * new Vector3(0f, 0.28f, 0f);
+                var seg = Box($"Rim_{i}", Vector3.zero, new Vector3(0.24f, 0.06f, 0.07f), bronze, wheelPivot, default, 0f);
+                seg.transform.localPosition = rp;
+                seg.transform.localRotation = Quaternion.Euler(0f, 0f, ang);
+                Object.DestroyImmediate(seg.GetComponent<Collider>());
+            }
+
+            var ip = root.AddComponent<InteractableProp>();
+            ip.type = InteractType.FountainValve;
+            ip.promptText = prompt;
+            ip.messageText = msg;
+            ip.leverPivot = wheelPivot;
+            ip.statusRenderer = ind.GetComponent<Renderer>();
+            ip.activateOnUse = jets;
+            ip.noiseMaskRadius = 10f;
+            ip.oneShot = true;
+            return ip;
         }
 
         private static void MakeMilkPassage(string name, Vector3 pos, Vector3 exitA, Vector3 exitB, Transform parent)
@@ -587,15 +772,58 @@ namespace HarputEscape.EditorTools
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
             var stone = Mat("SutKalesiLimestone", new Color(0.80f, 0.76f, 0.68f));
+            var darkStone = Mat("DungeonWall", new Color(0.45f, 0.47f, 0.52f));
             var gold = Mat("KeyGold", new Color(1f, 0.82f, 0.18f), new Color(1.5f, 1.05f, 0.12f), 0.75f);
-            Box("Tablet", pos + Vector3.up * 0.8f, new Vector3(0.95f, 1.4f, 0.30f), stone, root.transform);
-            Box("GlowRune", pos + new Vector3(0f, 0.95f, -0.17f), new Vector3(0.55f, 0.45f, 0.06f), gold, root.transform);
+
+            Box("Plinth", pos + Vector3.up * 0.12f, new Vector3(1.16f, 0.24f, 0.52f), darkStone, root.transform);
+            Box("Tablet", pos + Vector3.up * 0.84f, new Vector3(0.95f, 1.32f, 0.30f), stone, root.transform);
+            var rune = Box("GlowRune", pos + new Vector3(0f, 0.95f, -0.14f), new Vector3(0.55f, 0.45f, 0.08f), gold, root.transform);
+            Object.DestroyImmediate(rune.GetComponent<Collider>());
 
             var ip = root.AddComponent<InteractableProp>();
             ip.type = InteractType.LoreHint;
             ip.promptText = prompt;
             ip.messageText = message;
             ip.oneShot = false;
+        }
+
+        /// <summary>Builds a carved limestone cistern/well with real stone curb walls and recessed water inside.</summary>
+        private static void MakeStoneCistern(string name, Vector3 pos, float sizeX, float sizeZ, float rimHeight, Material wallMat, Material trimMat, Material waterMat, Transform parent, bool addWellRoof = false)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+
+            float wallT = 0.36f;
+            float innerX = sizeX - wallT * 2f;
+            float innerZ = sizeZ - wallT * 2f;
+
+            // Recessed dark basin bottom + animated water sitting cleanly inside the stone walls
+            var bottom = Box("CisternFloor", pos + Vector3.up * 0.03f, new Vector3(sizeX - 0.1f, 0.06f, sizeZ - 0.1f), trimMat, root.transform);
+            Object.DestroyImmediate(bottom.GetComponent<Collider>());
+            var water = Box("CisternWater", pos + Vector3.up * (rimHeight * 0.68f), new Vector3(innerX + 0.04f, 0.04f, innerZ + 0.04f), waterMat, root.transform);
+            water.AddComponent<WaterScroller>();
+            Object.DestroyImmediate(water.GetComponent<Collider>());
+
+            // Four stone curb walls + coping lip
+            Box("Curb_N", pos + new Vector3(0f, rimHeight * 0.5f, sizeZ * 0.5f - wallT * 0.5f), new Vector3(sizeX, rimHeight, wallT), wallMat, root.transform);
+            Box("Curb_S", pos + new Vector3(0f, rimHeight * 0.5f, -sizeZ * 0.5f + wallT * 0.5f), new Vector3(sizeX, rimHeight, wallT), wallMat, root.transform);
+            Box("Curb_W", pos + new Vector3(-sizeX * 0.5f + wallT * 0.5f, rimHeight * 0.5f, 0f), new Vector3(wallT, rimHeight, innerZ), wallMat, root.transform);
+            Box("Curb_E", pos + new Vector3(sizeX * 0.5f - wallT * 0.5f, rimHeight * 0.5f, 0f), new Vector3(wallT, rimHeight, innerZ), wallMat, root.transform);
+
+            if (addWellRoof)
+            {
+                var wood = Mat("WoodDark", new Color(0.26f, 0.16f, 0.09f));
+                var iron = Mat("RustedIron", new Color(0.24f, 0.24f, 0.26f));
+                float postX = sizeX * 0.5f - wallT * 0.5f;
+                Box("WellPost_L", pos + new Vector3(-postX, rimHeight + 0.65f, 0f), new Vector3(0.20f, 1.35f, 0.20f), wood, root.transform);
+                Box("WellPost_R", pos + new Vector3(postX, rimHeight + 0.65f, 0f), new Vector3(0.20f, 1.35f, 0.20f), wood, root.transform);
+                Box("WellBeam", pos + new Vector3(0f, rimHeight + 1.36f, 0f), new Vector3(sizeX + 0.35f, 0.22f, 0.28f), wood, root.transform);
+                var rope = Cyl("WellRope", pos + new Vector3(0f, rimHeight + 0.65f, 0f), new Vector3(0.05f, 0.68f, 0.05f), iron, root.transform, default, true);
+                var bucket = Cyl("WellBucket", pos + new Vector3(0f, rimHeight - 0.02f, 0f), new Vector3(0.38f, 0.20f, 0.38f), wood, root.transform, default, true);
+                Object.DestroyImmediate(rope.GetComponent<Collider>());
+                Object.DestroyImmediate(bucket.GetComponent<Collider>());
+            }
         }
 
         private static void MakeKey(Vector3 pos, int keyNum)
@@ -635,7 +863,7 @@ namespace HarputEscape.EditorTools
 
             MakeArch(pos + Vector3.up * 1.9f, 3.6f, 3.8f, stone, root.transform);
             Box("DoorPanel", pos + Vector3.up * 1.65f, new Vector3(3.1f, 3.3f, 0.36f), wood, root.transform);
-            var ind = Box("DoorIndicator", pos + new Vector3(0f, 3.65f, -0.58f), new Vector3(1.9f, 0.42f, 0.22f), indMat, root.transform);
+            var ind = Box("DoorIndicator", pos + new Vector3(0f, 4.10f, -0.58f), new Vector3(1.8f, 0.36f, 0.20f), indMat, root.transform);
 
             var door = root.AddComponent<LevelDoor>();
             door.requiredKeys = requiredKeys;
@@ -787,14 +1015,20 @@ namespace HarputEscape.EditorTools
             MakeEraSwitchWall("BahceEraGecidi", new Vector3(9.4f, 1.6f, 25f), new Vector3(3.6f, 3.2f, 1.2f), dark, path, w);
             Hedge("Hedge_C_R", 11.2f, 14.3f, 25f, w);
 
-            // Fountain
-            Cyl("Fountain_Basin", new Vector3(0f, 0.35f, 18f), new Vector3(4.2f, 0.35f, 4.2f), sut, w);
-            var fw = Cyl("Fountain_Water", new Vector3(0f, 0.71f, 18f), new Vector3(3.7f, 0.02f, 3.7f), water, w, default, true);
+            // Fountain with raised stone basin rim so water sits cleanly inside (not floating on top)
+            var basinFloor = Cyl("Fountain_BasinFloor", new Vector3(0f, 0.28f, 18f), new Vector3(3.85f, 0.28f, 3.85f), dark, w);
+            for (int i = 0; i < 12; i++)
+            {
+                float ang = i * 30f;
+                Vector3 rp = new Vector3(0f, 0.44f, 18f) + Quaternion.Euler(0f, ang, 0f) * new Vector3(0f, 0f, 2.02f);
+                Box($"Fountain_Rim_{i}", rp, new Vector3(1.18f, 0.88f, 0.34f), sut, w, new Vector3(0f, ang, 0f), 0f);
+            }
+            var fw = Cyl("Fountain_Water", new Vector3(0f, 0.68f, 18f), new Vector3(3.7f, 0.02f, 3.7f), water, w, default, true);
             fw.AddComponent<WaterScroller>();
-            Cyl("Fountain_Column", new Vector3(0f, 1.1f, 18f), new Vector3(0.6f, 0.8f, 0.6f), sut, w);
-            Cyl("Fountain_Bowl", new Vector3(0f, 1.9f, 18f), new Vector3(1.6f, 0.10f, 1.6f), sut, w, default, true);
+            Cyl("Fountain_Column", new Vector3(0f, 1.15f, 18f), new Vector3(0.62f, 0.72f, 0.62f), sut, w);
+            Cyl("Fountain_Bowl", new Vector3(0f, 1.90f, 18f), new Vector3(1.6f, 0.12f, 1.6f), sut, w, default, true);
 
-            // Water jets, switched on by the valve: the splash covers footsteps and jingling keys
+            // Water jets, switched on by the fountain valve: the splash covers footsteps and jingling keys
             var jets = new GameObject("Fountain_Jets");
             jets.transform.SetParent(w, false);
             jets.transform.position = new Vector3(0f, 1.9f, 18f);
@@ -806,11 +1040,8 @@ namespace HarputEscape.EditorTools
                 Cyl($"Jet_{i}", new Vector3(0f, 1.32f, 18f) + q * new Vector3(0f, 0f, 1.12f), new Vector3(0.07f, 0.64f, 0.07f), jetMat, jets.transform, new Vector3(-28f, i * 45f, 0f), true);
             }
             jets.SetActive(false);
-            MakeLever("CesmeVanasi", new Vector3(-3.4f, 0f, 18f), null, "[E] Çeşmenin Vanasını Aç", "Çeşme çağlıyor! Suyun yanında anahtar şıngırtısı yarı yarıya az duyulur.", w);
-            var valve = GameObject.Find("CesmeVanasi").GetComponent<InteractableProp>();
-            valve.type = InteractType.FountainValve;
-            valve.activateOnUse = jets;
-            valve.noiseMaskRadius = 10f;
+            MakeFountainValve("CesmeVanasi", new Vector3(-3.0f, 0f, 18f), new Vector3(-1.95f, 0f, 18f), jets,
+                "[E] Çeşmenin Vanasını Aç", "Çeşme çağlıyor! Suyun yanında anahtar şıngırtısı yarı yarıya az duyulur.", w);
 
             MakeTree(new Vector3(-11.5f, 0f, 16f), 1.15f, w);
             MakeTree(new Vector3(11.5f, 0f, 20.5f), 1.25f, w);
@@ -901,8 +1132,8 @@ namespace HarputEscape.EditorTools
             MakeCrenellations(new Vector3(4f, 6.0f, 0f), new Vector3(22f, 6.0f, 0f), 6.0f, 8, sut, w);
             Box("Tower_L", new Vector3(-6.6f, 4.2f, -1.4f), new Vector3(4.4f, 8.4f, 4.4f), sut, w);
             Box("Tower_R", new Vector3(6.6f, 4.2f, -1.4f), new Vector3(4.4f, 8.4f, 4.4f), sut, w);
-            MakeBanner(new Vector3(-3.6f, 0f, 1.6f), w, 180f);
-            MakeBanner(new Vector3(3.6f, 0f, 1.6f), w, 180f);
+            MakeBanner(new Vector3(-3.6f, 3.6f, 0.95f), w, 180f, true);
+            MakeBanner(new Vector3(3.6f, 3.6f, 0.95f), w, 180f, true);
             MakeTorch(new Vector3(-2.7f, 2.7f, 1.3f), w, true);
             MakeTorch(new Vector3(2.7f, 2.7f, 1.3f), w, true);
             MakeTree(new Vector3(-10.5f, 0f, 10f), 1.2f, w);
@@ -977,8 +1208,8 @@ namespace HarputEscape.EditorTools
             Box("KeepTower_Center", new Vector3(4.0f, 4.2f, 12.5f), new Vector3(5.8f, 8.4f, 5.8f), sutStone, w0);
             MakeCrenellations(new Vector3(1.5f, 8.8f, 9.9f), new Vector3(6.5f, 8.8f, 9.9f), 8.8f, 3, sutStone, w0);
             Box("KeepTower_Right", new Vector3(11.2f, 3.4f, 11.0f), new Vector3(4.6f, 6.8f, 4.6f), sutStone, w0);
-            MakeBanner(new Vector3(2.0f, 6.6f, 9.7f), w0, 0f);
-            MakeBanner(new Vector3(11.2f, 6.8f, 8.9f), w0, 12f);
+            MakeBanner(new Vector3(2.0f, 7.6f, 9.55f), w0, 0f, true);
+            MakeBanner(new Vector3(11.2f, 5.8f, 8.65f), w0, 12f, true);
             MakeTorch(new Vector3(-0.3f, 2.5f, 3.4f), w0, true);
             MakeTorch(new Vector3(3.9f, 2.5f, 3.4f), w0, true);
             MakeBelekGaziSilhouette(new Vector3(4.0f, 8.4f, 10.6f), 195f, w0);
@@ -1006,7 +1237,7 @@ namespace HarputEscape.EditorTools
             StoneWall("CellWall_Mid", new Vector3(2.0f, 1.8f, -1.6f), new Vector3(2.4f, 3.6f, 0.9f), dungeonWall, sutStone, w1, false);
             MakeIronBars(new Vector3(5.2f, 0f, -1.6f), 4.0f, 3.3f, w1, "PrisonerCellBars");
             StoneWall("CellWall_E", new Vector3(10.6f, 1.8f, -1.6f), new Vector3(6.8f, 3.6f, 0.9f), dungeonWall, sutStone, w1, false);
-            MakeLever("CellPicklock", new Vector3(-2.6f, 0f, -3.2f), cellGate, "[E] Gevşek Demirle Hücreyi Aç", "Hücre kapısı açıldı! Sessizce sarnıç koridoruna süzül.", w1);
+            MakeLever("CellPicklock", new Vector3(-2.1f, 0f, -2.5f), cellGate, "[E] Gevşek Demirle Hücreyi Aç", "Hücre kapısı açıldı! Sessizce sarnıç koridoruna süzül.", w1, 180f);
 
             // Baldwin II, king of Jerusalem, was held prisoner in Harput castle by Belek Gazi
             var prisoner = new GameObject("NPC_KralBaudouin");
@@ -1033,9 +1264,7 @@ namespace HarputEscape.EditorTools
             // Era-shift flank wall (sağlam duvar <-> yıkık harabe geçit)
             MakeEraSwitchWall("ZindanEraShortcut", new Vector3(10.1f, 1.8f, 12.9f), new Vector3(6.6f, 3.6f, 1.0f), sutStone, dungeonFloor, w1);
 
-            var pool = Box("CisternPool", new Vector3(0f, 0.04f, 13.5f), new Vector3(6.5f, 0.08f, 5.2f), water, w1);
-            pool.AddComponent<WaterScroller>();
-            Object.DestroyImmediate(pool.GetComponent<Collider>());
+            MakeStoneCistern("CisternPool", new Vector3(0f, 0f, 7.0f), 3.6f, 3.0f, 0.48f, sutStone, dungeonWall, water, w1, false);
 
             MakeBarrelCluster(new Vector3(-10.2f, 0f, 9.5f), w1, true, "Fıçılara Saklan");
             MakeBarrelCluster(new Vector3(12.0f, 0f, 6.8f), w1, true, "Çuvallara Saklan");
@@ -1072,8 +1301,13 @@ namespace HarputEscape.EditorTools
             MakeCrenellations(new Vector3(-14f, 4.8f, 32f), new Vector3(14f, 4.8f, 32f), 4.8f, 9, sutStone, w2);
 
             Box("Ambar_1", new Vector3(-7.8f, 1.3f, 2.5f), new Vector3(5.2f, 2.6f, 2.8f), crateWood, w2);
-            Box("Ambar_Roof", new Vector3(-7.8f, 3.0f, 2.5f), new Vector3(6.2f, 0.25f, 3.8f), hay, w2);
+            Box("Ambar_Roof", new Vector3(-7.8f, 2.725f, 2.5f), new Vector3(6.2f, 0.25f, 3.8f), hay, w2);
+            Box("Ambar1_Post_FL", new Vector3(-10.55f, 1.3f, 0.90f), new Vector3(0.24f, 2.6f, 0.24f), woodDark, w2);
+            Box("Ambar1_Post_FR", new Vector3(-5.05f, 1.3f, 0.90f), new Vector3(0.24f, 2.6f, 0.24f), woodDark, w2);
+            Box("Ambar1_Post_BL", new Vector3(-10.55f, 1.3f, 4.10f), new Vector3(0.24f, 2.6f, 0.24f), woodDark, w2);
+            Box("Ambar1_Post_BR", new Vector3(-5.05f, 1.3f, 4.10f), new Vector3(0.24f, 2.6f, 0.24f), woodDark, w2);
             Box("Ambar_2", new Vector3(7.5f, 1.3f, 4.0f), new Vector3(4.8f, 2.6f, 2.6f), crateWood, w2);
+            Box("Ambar2_Roof", new Vector3(7.5f, 2.725f, 4.0f), new Vector3(5.6f, 0.25f, 3.4f), hay, w2);
 
             // Middle courtyard wall with Era-shift center shortcut!
             // Spans the yard: open the blue-cracked arch with [F], or take the long guarded way round the west end
@@ -1083,9 +1317,7 @@ namespace HarputEscape.EditorTools
             MakeLoreTablet("ZamanTasi", new Vector3(3.4f, 0f, 10.8f), "[E] Çatlak Duvarı İncele",
                 "Duvardaki mavi çatlak titreşiyor... [F] ile Zaman Çırası'nı yak, duvarın bugünkü yıkığından geç!", w2);
 
-            var well = Box("CourtyardCistern", new Vector3(5.6f, 0.05f, 18.8f), new Vector3(4.5f, 0.10f, 4.5f), water, w2);
-            well.AddComponent<WaterScroller>();
-            Object.DestroyImmediate(well.GetComponent<Collider>());
+            MakeStoneCistern("CourtyardCistern", new Vector3(5.6f, 0f, 18.8f), 2.6f, 2.6f, 0.68f, sutStone, dungeonWall, water, w2, true);
 
             // Gate wall + lever puzzle (Issue #5 fixed: walls seal both sides from x=-15.4 to x=+15.4!)
             StoneWall("GateWall_W", new Vector3(-8.9f, 2.0f, 26.8f), new Vector3(13.0f, 4.0f, 1.2f), sutStone, dungeonWall, w2);
@@ -1095,8 +1327,8 @@ namespace HarputEscape.EditorTools
             var innerGate = new GameObject("MeterisInnerBarrier");
             innerGate.transform.SetParent(w2, false);
             MakeIronBars(new Vector3(0f, 0f, 26.8f), 4.8f, 3.4f, innerGate.transform, "InnerBars");
-            MakeLever("CourtyardLever", new Vector3(-12.2f, 0f, 16.5f), innerGate, "[E] Saat Kulesi Şalterini İndir",
-                "Saat kulesinin çarkları döndü! Meteris parmaklığı açıldı — 2. anahtarı al.", w2);
+            MakeLever("CourtyardLever", new Vector3(-13.8f, 0f, 16.5f), innerGate, "[E] Saat Kulesi Şalterini İndir",
+                "Saat kulesinin çarkları döndü! Meteris parmaklığı açıldı — 2. anahtarı al.", w2, -90f);
 
             // Milk-mortar crack bypass on East GateWall as Harput alternative
             MakeMilkPassage("MilkCrack_Avlu", new Vector3(8.5f, 0f, 26.8f), new Vector3(8.5f, 0.1f, 24.8f), new Vector3(8.5f, 0.1f, 28.6f), w2);
@@ -1152,12 +1384,12 @@ namespace HarputEscape.EditorTools
             var surGate = new GameObject("SurGateBarrier");
             surGate.transform.SetParent(w3, false);
             MakeIronBars(new Vector3(3.1f, 0f, 17.5f), 2.5f, 3.0f, surGate.transform, "SurBars");
-            MakeLever("SurLever", new Vector3(7.2f, 0f, 11.6f), surGate, "[E] Burç Kapısının Şalterini İndir",
-                "Zincirler gıcırdadı, burç kapısı açıldı! Eğri Minare'nin gölgesinde kalırsan zor görülürsün.", w3);
+            MakeLever("SurLever", new Vector3(7.4f, 0f, 11.6f), surGate, "[E] Burç Kapısının Şalterini İndir",
+                "Zincirler gıcırdadı, burç kapısı açıldı! Eğri Minare'nin gölgesinde kalırsan zor görülürsün.", w3, 90f);
             StoneWall("Cover_Shade_4", new Vector3(3.8f, 1.6f, 26.0f), new Vector3(3.4f, 3.2f, 2.2f), dungeonWall, sutStone, w3, false);
 
             Box("Tower_Belek", new Vector3(7.2f, 3.4f, 30f), new Vector3(4.2f, 6.8f, 4.2f), sutStone, w3);
-            MakeBanner(new Vector3(7.2f, 6.8f, 28.4f), w3, 0f);
+            MakeBanner(new Vector3(7.2f, 5.4f, 27.85f), w3, 0f, true);
             MakeBelekGaziSilhouette(new Vector3(7.0f, 6.8f, 29.8f), 205f, w3);
 
             // Iconic Eğri Minare (giant sundial always visible on horizon, STRICTLY non-enterable & zero combat!)
