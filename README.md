@@ -90,8 +90,8 @@ HarputKalesindenKacis/
 
 ---
 
-## Canlı Demo & Otomatik Yayın
+## Canlı Demo & Yayın
 
 - **Tarayıcıda Oyna:** https://oyun-receli.vercel.app
-- **Otomatik Dağıtım:** `main` dalına gelen Unity WebGL değişiklikleri GitHub Actions ([deploy-vercel.yml](.github/workflows/deploy-vercel.yml)) üzerinden otomatik derlenip Vercel'e yayınlanır.
+- **Yerelden Derle & Yayınla:** `./scripts/deploy-webgl.sh` (Unity WebGL çıktısını `Build/webgl/` altına alıp doğrudan Vercel'e yayınlar)
 - **Hikâye Dokümanı:** [oyun_hikayesi_ve_ilerleyis.txt](oyun_hikayesi_ve_ilerleyis.txt)
