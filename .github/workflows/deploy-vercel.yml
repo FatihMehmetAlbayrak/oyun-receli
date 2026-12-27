@@ -1,0 +1,66 @@
+name: Build Unity WebGL & Deploy to Vercel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'HarputKalesindenKacis/**'
+      - 'vercel.json'
+      - '.github/workflows/deploy-vercel.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vercel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Build WebGL & Deploy to Vercel
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: HarputKalesindenKacis/Library
+          key: unity-webgl-Library-${{ hashFiles('HarputKalesindenKacis/Packages/**', 'HarputKalesindenKacis/ProjectSettings/**') }}
+          restore-keys: |
+            unity-webgl-Library-
+
+      - name: Build Unity WebGL
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: HarputKalesindenKacis
+          targetPlatform: WebGL
+          buildsPath: build
+          buildName: oyun-receli
+          unityVersion: 6000.6.5f1
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@69.10.0
+
+      - name: Deploy WebGL to Vercel Production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          INDEX_FILE="$(find build/WebGL -maxdepth 3 -name 'index.html' | head -n 1)"
+          if [ -z "$INDEX_FILE" ]; then
+            echo "ERROR: WebGL index.html not found under build/WebGL" >&2
+            exit 1
+          fi
+          DIST_DIR="$(dirname "$INDEX_FILE")"
+          cp vercel.json "$DIST_DIR/vercel.json"
+          cd "$DIST_DIR"
+          vercel pull --yes --environment=production
+          vercel deploy --prod --yes

@@ -90,6 +90,8 @@ HarputKalesindenKacis/
 
 ---
 
-## Belgeler
+## Canlı Demo & Otomatik Yayın
 
-- [Yarışmacı El Kılavuzu](Harput_Kalesinden_Kacis_-_El_Kilavuzu.pdf)
+- **Tarayıcıda Oyna:** https://oyun-receli.vercel.app
+- **Otomatik Dağıtım:** `main` dalına gelen Unity WebGL değişiklikleri GitHub Actions ([deploy-vercel.yml](.github/workflows/deploy-vercel.yml)) üzerinden otomatik derlenip Vercel'e yayınlanır.
+- **Hikâye Dokümanı:** [oyun_hikayesi_ve_ilerleyis.txt](oyun_hikayesi_ve_ilerleyis.txt)
